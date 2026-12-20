@@ -1,0 +1,72 @@
+<div class="heading">
+  <div>
+    <h1>Staff accounts</h1>
+    <p>Manage staff access and roles.</p>
+  </div>
+  <button type="button" class="secondary" (click)="logout()" [disabled]="busy()">Sign out</button>
+</div>
+
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+@if (busy() && !ready()) { <p role="status">Loading staff accounts...</p> }
+@if (!ready() && !busy() && error()) {
+  <button type="button" (click)="ngOnInit()">Try again</button>
+}
+
+@if (ready()) {
+  <div class="staff-layout">
+    <section class="panel" aria-labelledby="accounts-heading">
+      <h2 id="accounts-heading">Accounts</h2>
+      @if (users().length === 0) { <p>No accounts found.</p> }
+      <ul class="accounts">
+        @for (user of users(); track user.id) {
+          <li>
+            <div>
+              <strong>{{ user.displayName }}</strong>
+              <span>{{ user.email }}</span>
+              <span>{{ user.roles.join(', ') }} · {{ user.enabled ? 'Enabled' : 'Disabled' }}</span>
+            </div>
+            <button type="button" class="secondary" (click)="edit(user)" [disabled]="busy()">
+              Edit <span class="sr-only">{{ user.displayName }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+      @if (cursor()) {
+        <button type="button" class="secondary" (click)="loadMore()" [disabled]="busy()">Load more</button>
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="edit-heading">
+      <h2 id="edit-heading">{{ editing ? 'Edit staff account' : 'Add staff account' }}</h2>
+      <form (ngSubmit)="save()" #staffForm="ngForm">
+        <label for="staff-name">Name</label>
+        <input id="staff-name" name="displayName" [(ngModel)]="displayName"
+               required maxlength="200" autocomplete="name">
+        <label for="staff-email">Email</label>
+        <input id="staff-email" name="email" type="email" [(ngModel)]="email"
+               required email maxlength="254" [disabled]="!!editing" autocomplete="off">
+        <label for="staff-password">{{ editing ? 'New password (optional)' : 'Password' }}</label>
+        <input id="staff-password" name="password" type="password" [(ngModel)]="password"
+               [required]="!editing" minlength="12" maxlength="72" autocomplete="new-password">
+        <small>At least 12 characters; maximum 72 UTF-8 bytes.</small>
+        <fieldset>
+          <legend>Roles</legend>
+          <label class="check"><input type="checkbox" name="admin" [(ngModel)]="admin"> Administrator</label>
+          <label class="check"><input type="checkbox" name="manager" [(ngModel)]="manager"> Manager</label>
+          <label class="check"><input type="checkbox" name="associate" [(ngModel)]="associate"> Associate</label>
+        </fieldset>
+        @if (editing) {
+          <label class="check"><input type="checkbox" name="enabled" [(ngModel)]="enabled"> Account enabled</label>
+          <small>Changing an account signs out that staff member on all devices.</small>
+        }
+        <div class="actions">
+          <button type="submit" [disabled]="staffForm.invalid || busy()">Save account</button>
+          @if (editing) {
+            <button type="button" class="secondary" (click)="reset()" [disabled]="busy()">Cancel</button>
+          }
+        </div>
+      </form>
+    </section>
+  </div>
+}

@@ -1,0 +1,17 @@
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+build/
+.env
+.env.*
+!.env.example
+
+# Local editor settings and logs
+.vscode/
+frontend/.vscode/
+.idea/
+*.iml
+*.log
+.DS_Store
+Thumbs.db

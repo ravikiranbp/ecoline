@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: euroline
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USER}
+    password: ${DATABASE_PASSWORD}
+  flyway:
+    locations: classpath:db/migration/identity,classpath:db/migration/customer,classpath:db/migration/audit,classpath:db/migration/platform,classpath:db/migration/catalog,classpath:db/migration/inventory,classpath:db/migration/cart,classpath:db/migration/corporate,classpath:db/migration/ordering,classpath:db/migration/manager_sync
+  mvc:
+    problemdetails:
+      enabled: true
+  modulith:
+    events:
+      # Redeliver event publications left incomplete by a crash (e.g. OrderConfirmed -> Manager outbox).
+      republish-outstanding-events-on-restart: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+store:
+  sample-data:
+    enabled: ${SAMPLE_DATA_ENABLED:false}
+  orders:
+    associate-can-confirm-payment: ${ASSOCIATE_CAN_CONFIRM_PAYMENT:false}
+    awaiting-link-reservation: ${AWAITING_LINK_RESERVATION:30m}
+    sent-link-reservation: ${SENT_LINK_RESERVATION:24h}
+    # Public store WhatsApp number (international digits, no +) for the post-checkout "Message us" link.
+    store-whatsapp-number: ${STORE_WHATSAPP_NUMBER:}
+  corporate:
+    whatsapp-number: ${CORPORATE_WHATSAPP_NUMBER:}
+  manager:
+    # Off by default. When enabled, confirmed orders are sent to Manager.io as sales invoices.
+    enabled: ${MANAGER_SYNC_ENABLED:false}
+    api-url: ${MANAGER_API_URL:}
+    api-key: ${MANAGER_API_KEY:}
+    retail-customer-key: ${MANAGER_RETAIL_CUSTOMER_KEY:}
+    reconcile-interval: ${MANAGER_RECONCILE_INTERVAL:PT5M}
+  whatsapp:
+    # DISABLED (default, nothing is sent), MOCK (development: logs only) or CLOUD_API.
+    provider: ${WHATSAPP_PROVIDER:DISABLED}
+    default-country-code: ${WHATSAPP_DEFAULT_COUNTRY_CODE:965}
+    staff-number: ${STAFF_WHATSAPP_NUMBER:}
+    api-base-url: ${WHATSAPP_API_BASE_URL:https://graph.facebook.com}
+    api-version: ${WHATSAPP_API_VERSION:}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+    access-token: ${WHATSAPP_ACCESS_TOKEN:}
+    template-language: ${WHATSAPP_TEMPLATE_LANGUAGE:}
+    customer-order-template: ${WHATSAPP_CUSTOMER_ORDER_TEMPLATE:}
+    staff-order-template: ${WHATSAPP_STAFF_ORDER_TEMPLATE:}
+  images:
+    enabled: ${IMAGE_STORAGE_ENABLED:false}
+    endpoint: ${IMAGE_STORAGE_ENDPOINT:}
+    region: ${IMAGE_STORAGE_REGION:}
+    bucket: ${IMAGE_STORAGE_BUCKET:}
+    access-key: ${IMAGE_STORAGE_ACCESS_KEY:}
+    secret-key: ${IMAGE_STORAGE_SECRET_KEY:}
+server:
+  compression:
+    enabled: true
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${SESSION_COOKIE_SECURE:true}
+      timeout: 30m

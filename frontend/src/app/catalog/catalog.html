@@ -1,0 +1,287 @@
+<div class="catalog-heading">
+  <div>
+    <p class="eyebrow">{{ admin ? 'Employee operations' : 'Find your next upgrade' }}</p>
+    <h1>{{ admin ? 'Manage catalog' : 'Electronics for every setup' }}</h1>
+    <p>Browse our range by category or search by name and SKU.</p>
+  </div>
+  @if (admin) {
+    <div class="actions">
+      <a routerLink="/admin">Staff accounts</a>
+      <button type="button" (click)="newCategory()">Add category</button>
+      <button type="button" (click)="newProduct()" [disabled]="!categories().length">Add product</button>
+    </div>
+  }
+</div>
+
+@if (!admin) {
+  <div class="tabs" aria-label="Storefront channel">
+    <button type="button" [class.selected]="channel() === 'RETAIL'"
+            [attr.aria-pressed]="channel() === 'RETAIL'" (click)="chooseChannel('RETAIL')">Retail Store</button>
+    <button type="button" [class.selected]="channel() === 'CORPORATE'"
+            [attr.aria-pressed]="channel() === 'CORPORATE'" (click)="chooseChannel('CORPORATE')">Corporate Orders</button>
+  </div>
+  @if (channel() === 'RETAIL') { <p><a routerLink="/cart">View retail cart</a></p> }
+}
+
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
+<div class="catalog-layout">
+  <aside class="category-panel">
+    <h2>Categories</h2>
+    <label for="category-filter">Filter categories</label>
+    <input id="category-filter" type="search" [ngModel]="categoryFilter()"
+           (ngModelChange)="categoryFilter.set($event)" placeholder="Filter categories">
+    <button type="button" class="category-button" (click)="chooseCategory(null)"
+            [attr.aria-current]="categoryId() === null ? 'true' : null">All products</button>
+    <ng-container [ngTemplateOutlet]="categoryTree" [ngTemplateOutletContext]="{ nodes: tree() }" />
+    <ng-template #categoryTree let-nodes="nodes">
+      <ul class="category-list">
+        @for (category of nodes; track category.id) {
+          <li>
+            <div class="category-row">
+              <button type="button" class="category-button" (click)="chooseCategory(category.id)"
+                      [attr.aria-current]="categoryId() === category.id ? 'true' : null">
+                {{ category.name }} @if (admin && !category.active) { <span>(inactive)</span> }
+              </button>
+              @if (admin) {
+                <button type="button" class="link-button" (click)="editCategory(category)"
+                        [attr.aria-label]="'Edit category ' + category.name">Edit</button>
+              }
+            </div>
+            @if (category.children.length) {
+              <details [open]="!!categoryFilter()">
+                <summary>Subcategories of {{ category.name }}</summary>
+                <ng-container [ngTemplateOutlet]="categoryTree" [ngTemplateOutletContext]="{ nodes: category.children }" />
+              </details>
+            }
+          </li>
+        }
+      </ul>
+    </ng-template>
+    @if (!categories().length) { <p>No categories available yet.</p> }
+  </aside>
+
+  <section class="products" aria-labelledby="products-heading">
+    <label for="product-search">Search products</label>
+    <input id="product-search" type="search" [(ngModel)]="searchText" (ngModelChange)="searchChanged($event)"
+           placeholder="Search by name or SKU" maxlength="100">
+    <h2 id="products-heading">{{ admin ? 'Products' : 'Shop products' }}</h2>
+    @if (loading()) { <p role="status">Loading products...</p> }
+    @if (!loading() && products().length === 0) { <p>No products found.</p> }
+    <div class="product-grid">
+      @for (product of products(); track product.id) {
+        <article class="card">
+          <button type="button" class="product-image" (click)="selected.set(product)" [attr.aria-label]="'View ' + product.name">
+            @if (visibleImage(product); as image) {
+              <img [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="320" height="240" loading="lazy">
+            } @else {
+              <span>No image</span>
+            }
+          </button>
+          <div class="card-content">
+            <span class="tag">{{ categoryName(product.categoryId) }}</span>
+            @if (admin && !product.active) { <span class="tag">Inactive</span> }
+            <p class="sku">SKU {{ product.sku }}</p>
+            <h3>{{ product.name }}</h3>
+            <p class="snippet">{{ product.description || 'Product details available.' }}</p>
+            @if (!admin && channel() === 'RETAIL') {
+              <p class="stock">{{ product.inStock ? 'In stock' : 'Out of stock' }}</p>
+            }
+            @if (!admin && channel() === 'CORPORATE') {
+              <strong>Contact us for a quote</strong>
+            } @else if (price(product); as amount) { <strong>KWD {{ amount }}</strong> }
+            @else { <span>Price unavailable for this channel</span> }
+            <div class="actions">
+              <button type="button" class="secondary" (click)="selected.set(product)">Details</button>
+              @if (admin) { <button type="button" (click)="editProduct(product)">Edit</button> }
+              @else if (channel() === 'RETAIL') {
+                <button type="button" (click)="addToCart(product)" [disabled]="!product.inStock || saving()">Add to cart</button>
+              }
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+    @if (cursor()) {
+      <button type="button" class="secondary load-more" [disabled]="loading()" (click)="loadProducts(cursor() ?? undefined)">Load more</button>
+    }
+  </section>
+</div>
+
+@if (selected(); as product) {
+  @if (!productDraft) {
+    <div class="overlay">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="details-title">
+        <div class="dialog-heading">
+          <h2 id="details-title">{{ product.name }}</h2>
+          <button type="button" class="secondary" (click)="selected.set(null)">Close</button>
+        </div>
+        <p>{{ categoryName(product.categoryId) }} · SKU {{ product.sku }}</p>
+        @if (visibleImage(product); as image) {
+          <img class="detail-image" [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="320" height="240">
+        }
+        <p>{{ product.description }}</p>
+        <h3>Technical specifications</h3>
+        <p class="preserve">{{ product.specifications || 'Specifications not provided.' }}</p>
+        @if (!admin && channel() === 'CORPORATE') {
+          <strong>Contact us for a quote</strong>
+          @if (contactLoaded()) {
+            @if (whatsappUrl(); as url) {
+              <p><a [href]="url" target="_blank" rel="noopener noreferrer">Contact staff on WhatsApp</a></p>
+            } @else { <p>WhatsApp contact is not configured. Please use the form below.</p> }
+          }
+          <form #inquiryForm="ngForm" (ngSubmit)="sendInquiry(product)">
+            <label for="inquiry-name">Name</label>
+            <input id="inquiry-name" name="name" [(ngModel)]="inquiry.name" required maxlength="200">
+            <label for="inquiry-phone">Phone</label>
+            <input id="inquiry-phone" name="phone" type="tel" [(ngModel)]="inquiry.phone" required maxlength="30">
+            <label for="inquiry-email">Email (optional)</label>
+            <input id="inquiry-email" name="email" type="email" email [(ngModel)]="inquiry.email" maxlength="254">
+            <label for="inquiry-message">Message</label>
+            <textarea id="inquiry-message" name="message" [(ngModel)]="inquiry.message" required maxlength="2000"></textarea>
+            <div class="honeypot" aria-hidden="true">
+              <label for="inquiry-website">Website</label>
+              <input id="inquiry-website" name="website" [(ngModel)]="inquiry.website"
+                     tabindex="-1" autocomplete="off" maxlength="200">
+            </div>
+            @if (inquiryChallenge(); as challenge) {
+              <p>To limit spam, enter the five characters shown. Letters are not case-sensitive.</p>
+              <img [src]="'data:image/png;base64,' + challenge.image"
+                   alt="Security challenge: five letters or digits" width="200" height="70">
+              <label for="inquiry-challenge">Security characters</label>
+              <input id="inquiry-challenge" name="challenge" [(ngModel)]="challengeAnswer"
+                     required maxlength="5" autocomplete="off">
+              <p>If you cannot read the image, please contact staff directly.</p>
+            }
+            <button type="submit" [disabled]="inquiryForm.invalid || saving()">Send inquiry</button>
+          </form>
+        } @else {
+          @if (price(product); as amount) { <strong>KWD {{ amount }}</strong> }
+          @if (!admin) {
+            <p>{{ product.inStock ? 'In stock' : 'Out of stock' }}</p>
+            <button type="button" (click)="addToCart(product)" [disabled]="!product.inStock || saving()">Add to cart</button>
+          }
+        }
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+        @if (admin) { <button type="button" (click)="editProduct(product)">Edit product</button> }
+      </section>
+    </div>
+  }
+}
+
+@if (productDraft; as draft) {
+  <div class="overlay">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="product-form-title">
+      <div class="dialog-heading">
+        <h2 id="product-form-title">{{ productId ? 'Edit product' : 'Add product' }}</h2>
+        <button type="button" class="secondary" (click)="productDraft = null; selected.set(null)">Close</button>
+      </div>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+      <form #productForm="ngForm" (ngSubmit)="saveProduct()">
+        <label for="product-name">Name</label>
+        <input id="product-name" name="name" [(ngModel)]="draft.name" maxlength="300" required>
+        <label for="product-sku">SKU</label>
+        <input id="product-sku" name="sku" [(ngModel)]="draft.sku" maxlength="100" required>
+        <label for="product-category">Category</label>
+        <select id="product-category" name="category" [(ngModel)]="draft.categoryId" required>
+          @for (category of categories(); track category.id) {
+            <option [value]="category.id">{{ category.name }}{{ category.active ? '' : ' (inactive)' }}</option>
+          }
+        </select>
+        <label for="product-channel">Storefront channel</label>
+        <select id="product-channel" name="channel" [(ngModel)]="draft.storefrontChannel">
+          <option value="BOTH">Retail and corporate</option>
+          <option value="RETAIL">Retail only</option>
+          <option value="CORPORATE">Corporate only</option>
+        </select>
+        <label for="product-description">Description</label>
+        <textarea id="product-description" name="description" [(ngModel)]="draft.description" maxlength="10000"></textarea>
+        <label for="product-specifications">Technical specifications</label>
+        <textarea id="product-specifications" name="specifications" [(ngModel)]="draft.specifications" maxlength="30000"></textarea>
+        <label class="check"><input type="checkbox" name="active" [(ngModel)]="draft.active"> Product active</label>
+        <h3>Price tiers (KWD)</h3>
+        <p>Enter exactly three decimal places. Each enabled channel needs a quantity-one tier.</p>
+        @for (tier of draft.prices; track $index; let i = $index) {
+          <div class="price-row">
+            <label>Channel
+              <select [name]="'price-channel-' + i" [(ngModel)]="tier.channel">
+                <option value="RETAIL">Retail</option><option value="CORPORATE">Corporate</option>
+              </select>
+            </label>
+            <label>Minimum quantity
+              <input type="number" [name]="'price-quantity-' + i" [(ngModel)]="tier.minQuantity" min="1" step="1" required>
+            </label>
+            <label>Unit price
+              <input [name]="'price-amount-' + i" [(ngModel)]="tier.unitPrice"
+                     pattern="(0|[1-9][0-9]{0,8})\.[0-9]{3}" required>
+            </label>
+            <button type="button" class="secondary" (click)="removeTier(i)">Remove tier</button>
+          </div>
+        }
+        <div class="actions"><button type="button" class="secondary" (click)="addTier()">Add tier</button></div>
+        <div class="actions">
+          <button type="submit" [disabled]="productForm.invalid || saving()">Save product</button>
+        </div>
+      </form>
+      @if (productId && selected(); as product) {
+        <h3>Images</h3>
+        <p>Upload WebP images up to 5 MB. Hidden images remain available to staff.</p>
+        @for (image of product.images; track image.id) {
+          <div class="image-row">
+            <img [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="100" height="75" loading="lazy">
+            <span>{{ image.altText }}</span>
+            <span>{{ image.active ? 'Visible' : 'Hidden' }}</span>
+            <button type="button" class="secondary" (click)="setImageVisibility(image.id, !image.active)" [disabled]="saving()">
+              {{ image.active ? 'Hide' : 'Show' }}
+            </button>
+            @if (imageToDelete === image.id) {
+              <span>Delete permanently?</span>
+              <button type="button" (click)="deleteImage(image.id)" [disabled]="saving()">Confirm delete</button>
+              <button type="button" class="secondary" (click)="imageToDelete = null" [disabled]="saving()">Cancel</button>
+            } @else {
+              <button type="button" class="secondary" (click)="imageToDelete = image.id" [disabled]="saving()">Delete</button>
+            }
+          </div>
+        }
+        <label for="image-file">WebP image</label>
+        <input id="image-file" type="file" accept="image/webp" (change)="chooseFile($event)">
+        <label for="image-alt">Image description</label>
+        <input id="image-alt" [(ngModel)]="imageAlt" maxlength="500">
+        <button type="button" (click)="upload()" [disabled]="!imageFile || !imageAlt.trim() || saving()">Upload image</button>
+      }
+    </section>
+  </div>
+}
+
+@if (categoryDraft; as draft) {
+  <div class="overlay">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="category-form-title">
+      <div class="dialog-heading">
+        <h2 id="category-form-title">{{ editingCategoryId ? 'Edit category' : 'Add category' }}</h2>
+        <button type="button" class="secondary" (click)="categoryDraft = null">Close</button>
+      </div>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <form #categoryForm="ngForm" (ngSubmit)="saveCategory()">
+        <label for="category-name">Name</label>
+        <input id="category-name" name="name" [(ngModel)]="draft.name" maxlength="200" required>
+        <label for="category-slug">Slug</label>
+        <input id="category-slug" name="slug" [(ngModel)]="draft.slug" maxlength="200"
+               pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+        <label for="category-parent">Parent category</label>
+        <select id="category-parent" name="parent" [(ngModel)]="draft.parentId">
+          <option [ngValue]="null">None</option>
+          @for (category of categories(); track category.id) {
+            @if (category.id !== editingCategoryId) { <option [ngValue]="category.id">{{ category.name }}</option> }
+          }
+        </select>
+        <label for="category-sort">Sort order</label>
+        <input id="category-sort" type="number" name="sortOrder" [(ngModel)]="draft.sortOrder" required step="1">
+        <label class="check"><input type="checkbox" name="active" [(ngModel)]="draft.active"> Category active</label>
+        <button type="submit" [disabled]="categoryForm.invalid || saving()">Save category</button>
+      </form>
+    </section>
+  </div>
+}

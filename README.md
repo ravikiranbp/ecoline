@@ -1,0 +1,174 @@
+# EuroLine
+
+Phase 1 includes staff account management. Phase 2 includes category navigation, channel-specific catalog and ADMIN product/category management; real S3 verification and production-like load testing remain on hold. Phase 3 adds inventory adjustments, a retail cart and corporate inquiries. Phase 4 adds retail payment-link requests and manual order handling; WhatsApp delivery is not implemented yet. No third-party product data or images are included.
+
+## Client confirmations and work on hold
+
+- **Phase 1 / deployment:** confirm hosting, HTTPS, trusted reverse-proxy settings, edge and staff-login rate limits, database roles, backups and monitoring.
+- **Phase 2 / media and scale:** provide a dedicated S3-compatible test bucket and restricted access outside chat; verify uploads and deletion against the real provider. Review older orphaned objects before any deletion. Approve production-like load testing, including cold caches, inventory contention and checkout. Catalog caching is implemented; production validation remains open.
+- **Phase 3 / corporate and carts:** decide corporate product-combination inventory rules and inquiry retention/privacy. Provide an accessible alternative contact method for the visual inquiry challenge. Guest cart database cleanup remains open.
+- **Phase 4 / orders and privacy:** guest orders and their details are to be retained without automatic deletion; confirm privacy, legal, accounting, audit and backup obligations before deployment. Confirm final cancellation times and operational handling of payments received after reservation expiry; external payment links must expire in time. Automatic external payment verification, returns and refunds are not implemented.
+- **Customer accounts:** select OTP delivery providers and authentication setup. SMS provider is undecided; WhatsApp Business Cloud API and email through an Outlook-compatible provider are on hold. Public signup, contact verification and password recovery remain unavailable until secure verification is implemented. Sign-in requires an existing verified account; no customer provisioning flow is provided. The requested account-data retention is indefinite, subject to the final privacy policy. Previously placed guest orders are never linked to an account.
+- **Phase 5 / WhatsApp notifications:** the outbox worker, Cloud API provider, development mock, retries and dead-letter handling are implemented but disabled by default. Obtain a WhatsApp Business Cloud API account, phone number ID, access token and two approved templates, then validate against the real API before enabling `CLOUD_API`.
+- **Phase 6 / Manager.io:** the API2 client, outbox processor, reconciler and admin screens are implemented but disabled by default and not verified against a real Manager instance. Provide API access to a test Manager business, the retail customer UUID and item keys; confirm the sales-invoice body fields and that `PUT` to a new key creates an invoice. Decide stock ownership (the reconciler only reports differences) and agree a shared allocation process: eventual sync alone cannot prevent overselling across sales channels.
+
+Do not share API keys, passwords, phone numbers or other credentials in chat.
+
+## Prerequisites
+
+- Java 25 and Maven
+- Node.js supported by Angular 22
+- PostgreSQL 19 (or Docker Compose for local development)
+
+## Local development
+
+Supply `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` through your environment or an uncommitted `.env`, then run `docker compose up -d` to start PostgreSQL 19. Optional services use Compose profiles: `docker compose --profile dev up -d` adds MailHog (SMTP `127.0.0.1:1025`, UI `http://127.0.0.1:8025`) for development email capture, and `--profile redis` adds Redis 8, which requires `REDIS_PASSWORD`. The application does not use Redis or send email yet. Compose uses a new `postgres19_data` volume; data in an older PostgreSQL 17 volume is not migrated automatically and requires `pg_dump`/restore or `pg_upgrade`.
+
+Set `DATABASE_URL` to a PostgreSQL JDBC URL, and set `DATABASE_USER` and `DATABASE_PASSWORD`. Run `mvn test` and `mvn spring-boot:run` from `backend`. Flyway runs the identity, customer, audit, event registry, shared-session, catalog, inventory, cart, corporate, ordering and Manager.io mapping migrations. Set `SESSION_COOKIE_SECURE=false` only for local HTTP development; production must use HTTPS and the secure default.
+
+From `frontend`, run `npm ci`, `npm test -- --watch=false`, and `npm start`.
+The development server proxies `/api` to the backend on port 8080. Open `/admin` to sign in and manage staff. In production, serve the frontend and API on the same origin or configure an equivalent reverse proxy.
+
+## Staff security
+
+The backend uses database-backed staff credentials, BCrypt, role-based method security and CSRF-protected sessions. For one-time initial provisioning on an empty database, set `STORE_BOOTSTRAP_ENABLED=true`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_DISPLAY_NAME`, and `BOOTSTRAP_ADMIN_PASSWORD` in the process environment and start one instance. The password must contain at least 12 characters and at most 72 UTF-8 bytes. The bootstrap operation is audited and fails if any staff account exists. Remove the bootstrap variables and restart normally after provisioning; never commit them.
+
+Obtain a token from `GET /api/session/csrf`, submit it in the returned header with form fields `username` and `password` to `POST /api/admin/session`, and obtain a fresh token after login. `DELETE /api/admin/session` requires a CSRF token. ADMIN-only `GET /api/admin/users` accepts `after` and `limit` for cursor pagination; `POST /api/admin/users` creates an account; and `PUT /api/admin/users/{id}` replaces `displayName`, `enabled`, and `roles`, with an optional new `password`. Email is immutable. Updates are audited, cannot remove the last enabled administrator, and revoke the user's sessions.
+
+Sessions are persisted in PostgreSQL for use across application instances. Security-sensitive requests recheck the account's version, so an already-loaded session cannot retain an old role after an account update. Provision a separate migration owner and a restricted application database role in production: database administrators can alter audit protections. Review session serialization compatibility before rolling upgrades, and configure login rate limiting and TLS at the deployment boundary.
+
+## PostgreSQL integration test
+
+Use a **dedicated empty disposable database**, not a development or production database. Set `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, and `EUROLINE_PG_TEST=true`, then run `mvn "-Dtest=PostgresIntegrationTests,ImageDeletionIntegrationTests" test` from `backend`. This runs Flyway and writes test accounts, audit records, sessions and deletion jobs; it does not delete them. It includes eight buyers concurrently checking out the last unit of a product (exactly one succeeds, stock is never oversold), the order SSE stream, and the notification worker with a stub provider. These tests are skipped unless explicitly enabled.
+
+With Docker available, `mvn -Ptestcontainers "-Dtest=MigrationContainerTests" test` starts a throwaway PostgreSQL 19 container and verifies that all module migrations apply. The profile is opt-in because the Testcontainers artifacts must be available from your Maven repository; without the profile, the test is not compiled. `ModularityTests` runs `ApplicationModules.verify()` in the default build.
+
+## Sample catalog (development only)
+
+Set `SAMPLE_DATA_ENABLED=true` to insert 20 generic, unbranded electronics products in six categories (Laptops, Smartphones, Monitors, Audio, Networking, Accessories) on startup. Items cover Retail-only, Corporate-only and both channels, with KWD prices at three decimals and some Retail quantity tiers. The seeder is idempotent by category slug and `SAMPLE-` SKU and never overwrites existing rows. It does not add stock: adjust quantities through the audited inventory screen. Never enable it in production.
+
+## Categories
+
+`GET /api/categories` returns active categories whose ancestors are also active. `GET`, `POST`, and `PUT /api/admin/categories[/{id}]` require an administrator; writes accept `parentId`, `slug`, `name`, `sortOrder`, and `active`. The parent is optional, slugs use lowercase letters, digits and hyphens, and updates reject cycles. Results are a flat list with parent IDs so clients can construct the tree.
+
+## Catalog and images
+
+The storefront is at `/`; administrators manage products and categories at `/admin/catalog`. Public product listing and detail endpoints are `/api/products` and `/api/products/{id}`. The listing accepts `channel` (`RETAIL` or `CORPORATE`), `categoryId`, `search`, `after`, and `limit`. Administrators use `/api/admin/products` and `/api/admin/products/{id}`. Prices are decimal strings with exactly three fractional digits; enabled channels require a quantity-one tier. Product updates require the current `version`.
+
+Product listing loads prices and image metadata in batches rather than issuing separate queries for every product.
+
+Images are disabled by default. To enable S3-compatible storage, set `IMAGE_STORAGE_ENABLED=true`, `IMAGE_STORAGE_ENDPOINT` (HTTPS), `IMAGE_STORAGE_REGION`, `IMAGE_STORAGE_BUCKET`, `IMAGE_STORAGE_ACCESS_KEY`, and `IMAGE_STORAGE_SECRET_KEY`. Use a private bucket and restricted credentials. Uploads accept WebP images up to 5 MB with bounded dimensions; the API serves images through backend routes. No real S3 provider has been tested.
+
+Administrators can hide an image and later show it again. Hidden images remain available through authenticated admin routes but are excluded from public responses. Permanent deletion requires confirmation: the API removes the image from the catalog and queues object deletion in the same database transaction. A background worker retries failures, then marks the job `DEAD` after ten failures. Monitor `image_deletion_jobs` and `event=image_deletion_failed` logs; investigate and requeue dead jobs only after correcting the cause.
+
+Permanent deletion requires a bucket that has never been versioned, with versioning kept disabled by bucket policy. The storage credentials must allow reading bucket versioning and deleting objects. The worker refuses deletion when the provider reports versioning enabled or suspended; backups and replicas need separate retention policies. A successful request means deletion is queued, not that storage has already confirmed it.
+
+New uploads reserve a unique object key in PostgreSQL before uploading. An expired reservation is queued for deletion; a database row lock prevents cleanup from racing an in-progress upload. Successful uploads remove the reservation atomically with the image record. Monitor expired reservations and dead deletion jobs. This mechanism does not discover objects orphaned before migration V10 or objects written outside this application; identify those separately before removing anything. Real-provider testing remains outstanding.
+
+### Catalog cache and performance
+
+Public categories, product pages and details use bounded, five-minute Caffeine caches. A transactional PostgreSQL revision changes with category, product, price, image or inventory mutations, so instances reading the same primary database use a new cache key after a commit. Admin reads are not cached. Product-list responses support weak ETags and require revalidation; server gzip compression is enabled.
+
+For a bounded local baseline, use a **dedicated disposable database**, set `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, and `EUROLINE_LOAD_TEST=true`, and run `mvn "-Dtest=CatalogLoadTests" test` from `backend`. The test generates 600 products and sends 900 warm-cache product-list requests at 30 requests/second, requiring zero errors, at least 27.8 completed requests/second, and p95 at most 500 ms. The latest local run measured 30.02 requests/second, zero errors, p95 5 ms and p99 7 ms. This assumes roughly 10 catalog requests per visit at 10,000 visits/hour; actual traffic, cold caches, concurrent updates, images, checkout and deployment infrastructure require separate production-like testing.
+
+### Setting up an Amazon S3 test bucket
+
+1. [Create an AWS account](https://aws.amazon.com/) and enable MFA on its root user. Review pricing and configure a billing budget and alerts.
+2. In the AWS console, open S3, choose **Create bucket**, and create a dedicated test bucket in the desired region (for example `me-south-1`, Bahrain). Enable the region first if your account requires it. Block all public access and leave versioning disabled. Do not use a production bucket for testing.
+3. In IAM, create a dedicated test user, attach a policy restricted to this bucket with `s3:GetBucketVersioning` on the bucket and `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` on its objects, then create an access key for the application. Do not use root credentials. Keep credentials outside the repository and chat.
+4. Configure the `IMAGE_STORAGE_*` environment variables above in the backend process. For Bahrain, the endpoint is `https://s3.me-south-1.amazonaws.com`, and the region is `me-south-1`. The current implementation uses an access key and secret key; use a test-only identity and rotate its credentials.
+5. Tell us when the bucket is ready without sharing credentials. Verification should upload, read, hide/show, and delete uniquely named test images, then check deletion jobs and remove only the test data.
+
+## Reference navigation observations
+
+The reference site uses a category drawer with expandable nested groups. Visible groups include accessories, desktops, drives, laptops, monitors, memory, networking, printers and servers; its laptop submenu groups products by type and manufacturer. Treat this as layout inspiration, not licensed product content.
+
+## Inventory, retail cart and corporate inquiries
+
+Retail product pages show stock availability. Staff can view `/admin/inventory` and apply positive or negative adjustments with a mandatory reason. ADMIN, MANAGER and ASSOCIATE can also use `GET /api/admin/inventory` and `POST /api/admin/inventory/{productId}/adjustments`. Adjustments lock the inventory row, cannot reduce on-hand stock below reservations, and append inventory-ledger and audit records in the same transaction. These records are protected from modification and deletion by database triggers.
+
+Retail guests can add products, change quantities and remove them at `/cart`. Each browser receives a random HttpOnly cart cookie; the database stores only its hash. Cart endpoints require CSRF protection for writes. Quantities are checked against available stock on each addition or update, and prices are recalculated from retail tiers. A cart does **not** reserve stock or guarantee availability. Guest cart cookies are session cookies; guest cart database cleanup is not yet implemented.
+
+## Retail checkout and orders
+
+The cart's **Pay via Link** form requires the customer's name, phone, delivery address and explicit consent to order-related WhatsApp messages; email and notes are optional. `POST /api/carts/{id}/checkout` requires the guest cart cookie or owning customer session, a CSRF token and a UUID `Idempotency-Key` header. Retrying the same authorized cart, key and details returns the existing order; reusing the key with different details returns a conflict. While a response is uncertain, the browser retains the cart ID and key in session storage, without customer details. On reload it attempts to recover the receipt with the same authorization and key.
+
+Checkout revalidates the cart quote (`expectedQuote`) and displayed `expectedTotal`, snapshots retail tier prices, checks KWD totals, reserves inventory and creates the order, audit/ledger records, idempotency record and two notification-outbox entries in one transaction. If items or prices change, customers must refresh and review the cart before submitting again. Reservations expire after `AWAITING_LINK_RESERVATION` (default `30m`) and, once staff mark a link sent, `SENT_LINK_RESERVATION` (default `24h`). The duration starts when the respective status begins; changing configuration affects new deadlines, not existing ones. Existing open orders receive a one-time migration grace period of 30 minutes or 24 hours, respectively. A scheduled worker cancels expired orders and releases stock with audit and inventory ledger entries. Staff cannot confirm an expired reservation even if the worker has not run yet. Pending and retrying order-created notifications are cancelled. Confirmation is a staff attestation, not automatic bank verification; it deducts the order quantity from on-hand and reserved stock. Cancellation before confirmation releases the reservation. Returns, refunds and cancellation after confirmation are not implemented.
+
+Staff use `/admin/orders` to view orders, record an externally created HTTPS payment link and copy a message for manual sharing. ADMIN and MANAGER can assign, confirm or cancel orders. ASSOCIATE can view assigned or unassigned open orders and mark the link sent; confirmation is disabled unless `ASSOCIATE_CAN_CONFIRM_PAYMENT=true`. The application does not create payment links. Each checkout queues a customer and a staff WhatsApp notification in `notification_outbox`; see **WhatsApp notifications** for delivery. The order detail offers an **Open WhatsApp chat** link (`https://wa.me/...` with the order or payment-link message prefilled); it opens WhatsApp on the staff member's device and sends nothing automatically.
+
+The orders page receives live updates from `GET /api/admin/orders/stream` (Server-Sent Events, staff roles only). Events carry no order data: `ready` on connect and `orders-changed` when any order is created or updated on any instance; the page then re-reads orders through the role-checked API. Each instance polls a fingerprint of orders changed in the last two minutes every three seconds while staff are connected. Streams close after 30 minutes (the browser reconnects), when the account is disabled or its roles change, and are limited to 5 per user and 200 per instance. Reverse proxies must not buffer `text/event-stream` responses.
+
+ADMIN and MANAGER can inspect queue status at `/admin/notifications`, filter by status and open the associated order. `GET /api/admin/notifications` supports `status` and an `after` cursor. It omits destinations, message contents and provider error details. A manager or administrator may cancel a pending, retrying or dead-letter notification with a mandatory reason; the change is audited and does not cancel the order or assert delivery. In-progress, uncertain and delivered notifications cannot be cancelled this way. An `UNCERTAIN` outcome must not be blindly retried until provider idempotency and reconciliation are established. The queue cannot send, retry or mark messages delivered.
+
+The [Meta message API reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-phone-number/message-api) does not document an idempotency-key header. The outbox deduplication key prevents duplicate local queue entries but cannot by itself prevent duplicate messages after an ambiguous provider response.
+
+Staff pages show in-app order reminders while open. New orders become due immediately; after a link is marked sent, a reminder becomes due one hour later and stays visible, with its reminder time updated hourly, until the order is resolved or the reservation expires. The display refreshes every minute, includes the reservation deadline and links to the order; it is not a browser push notification. ADMIN and MANAGER see all reminders, while ASSOCIATE sees only assigned or unassigned open orders. Staff may follow up with the customer while an unpaid order stays open; ADMIN and MANAGER can cancel it when appropriate. Automatic expiry is separately recorded and does not mean payment was checked. Existing sent-link orders are treated as due for their first reminder when the reminder migration is applied.
+
+If staff verify payment after an order was cancelled, authorized staff can confirm it again. The application atomically checks and deducts **unreserved** stock, then records the confirmation and inventory change. If stock is no longer available, confirmation fails without changing the order or stock; staff must resolve the payment with the customer. No payment is verified or link created automatically, and cancellation of earlier queued notifications is not reversed.
+
+Guest orders retain their personal details without automatic deletion, as requested. Guests have no order-history page; a temporary cart-cookie and idempotency-key receipt recovery can show the order number, status and reservation deadline, but not customer or item details. Confirm this retention policy against applicable privacy and accounting obligations before deployment.
+
+Checkout attempts with a valid CSRF token are limited to 10 per client IP in a rolling five-minute window, including invalid requests and retries; excess attempts receive HTTP 429 and `Retry-After`. The PostgreSQL-backed limit is shared across instances, and inactive IP rows are removed after ten minutes. Configure trusted proxy forwarding as described below, and deploy edge rate limits for cart, CSRF and checkout traffic: application limits alone cannot prevent a distributed attack.
+
+**Before public checkout:** staff must create payment links that expire no later than the reservation deadline and verify late payments manually; the application cannot expire external links or verify payment. The current 30-minute and 24-hour reservation defaults remain in effect until the client specifies other durations. The initial customer receipt shows the initial deadline; staff must communicate the updated deadline when a link is sent. The future notification worker must prevent stale or in-flight order-created messages from being delivered after cancellation. Confirm privacy, inquiry, cart, notification and backup policies and legal holds. Test concurrency and stock-cache revision contention under production-like load. The current inventory cache revision is a shared database lock during stock mutations. External Manager.io sales still need a shared allocation process; eventual sync alone cannot prevent overselling across systems.
+
+## WhatsApp notifications
+
+`WHATSAPP_PROVIDER` selects the `NotificationProvider`: `DISABLED` (default; nothing is sent and the worker is idle), `MOCK` (development; logs a masked summary and marks messages accepted without contacting WhatsApp) or `CLOUD_API` (WhatsApp Business Cloud API through a declarative `@HttpExchange` client). `CLOUD_API` refuses to start unless `WHATSAPP_API_VERSION` (e.g. `v23.0`), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_TEMPLATE_LANGUAGE`, `WHATSAPP_CUSTOMER_ORDER_TEMPLATE`, `WHATSAPP_STAFF_ORDER_TEMPLATE` and `STAFF_WHATSAPP_NUMBER` are set. Supply them through the environment or a secret store; never commit them. `WHATSAPP_DEFAULT_COUNTRY_CODE` (default `965`) is added to 8-digit local numbers; numbers starting with `+` or `00` keep their own country code.
+
+Templates must be approved in WhatsApp Manager with these body variables:
+
+- Customer order template: `{{1}}` order number, `{{2}}` total (e.g. `KWD 123.450`).
+- Staff order template: `{{1}}` order number, `{{2}}` customer name, `{{3}}` total.
+
+A scheduler thread on each instance claims up to 10 due rows every 10 seconds with `FOR UPDATE SKIP LOCKED` and a two-minute lease, sends them outside any transaction and HTTP request, and records the result only if it still holds the lease. Notifications for cancelled orders are not claimed. Results:
+
+- Accepted by WhatsApp → `DELIVERED` with the provider message ID. This means WhatsApp accepted the request, not that the handset received it.
+- Rejected before processing (connection refused, DNS failure, connect timeout, HTTP 429) → `RETRY` after 1, 5, 15 and 60 minutes, then `DEAD_LETTER` after 5 attempts.
+- Rejected permanently (other 4xx, invalid phone, missing configuration) → `DEAD_LETTER`.
+- Outcome unknown (read timeout, HTTP 5xx, response without message ID, worker crash leaving an expired lease) → `UNCERTAIN`. The Cloud API has no documented idempotency key, so these are never retried automatically, preventing duplicate messages. Staff should check with the customer.
+
+The outbox `deduplication_key` (one row per order, event and recipient) prevents duplicate queueing. A notification already in progress cannot be cancelled; if an order is cancelled at that moment, its order-received message may still be sent. ADMIN and MANAGER can review and cancel queued notifications at `/admin/notifications`. Manual requeueing of dead-letter or uncertain notifications is not implemented. Provider webhooks (read and delivery receipts) are not processed.
+
+## Customer account foundations
+
+An existing enabled account with a verified email or phone and BCrypt password can sign in at `/account/login`. Customer sessions use a separate HttpOnly cookie and hashed database token, expire after 12 hours and do not replace staff sessions. Login and password changes have shared PostgreSQL-backed IP and identifier attempt limits. Signed-in customers can view only their own account orders and change their password; changing it revokes all customer sessions without signing out staff. An invalid customer session must be cleared through **Continue as a guest** or replaced by signing in.
+
+Account carts are prepared by a CSRF-protected POST and expire after 60 days without modification. A guest cart is merged only if the combined items satisfy current availability and cart limits. If not, the account cart stays unchanged and the guest cart is preserved for review after signing out. Stock is not reserved by either cart; checkout rechecks it atomically. Orders placed from account carts belong to that customer; guest orders are never linked later.
+
+Public registration, contact verification, verified-contact changes and password recovery are **not implemented**. No normal customer can create an account yet. OTP delivery is intended to support email, SMS or WhatsApp: SMS provider selection and WhatsApp Business Cloud API approval are on hold; Outlook is the preferred email direction, but its account type and sending API/authentication still need selection. Do not send credentials in chat. Account and order data are retained without automatic deletion as requested, subject to privacy, legal and backup-policy review. Production deployment also requires edge abuse protection and load testing.
+
+## Manager.io synchronization
+
+Administrators use `/admin/manager-sync` to map each website product to one Manager.io item UUID, review failed invoices and see stock differences. Mapping changes require a reason, are audited and reject stale updates.
+
+**Configuration.** Sync is off unless `MANAGER_SYNC_ENABLED=true`. It then requires `MANAGER_API_URL` (ending in `/api2`; HTTPS, or HTTP only for localhost), `MANAGER_API_KEY` (sent as the `X-API-KEY` header) and `MANAGER_RETAIL_CUSTOMER_KEY` (the Manager customer UUID that online sales are invoiced to). `MANAGER_RECONCILE_INTERVAL` defaults to `PT5M`. Supply secrets through the environment; never commit them. Orders confirmed while sync is disabled are not sent later.
+
+**Outbound (transactional outbox).** Confirming an order publishes `OrderConfirmed`, stored by the Spring Modulith event publication registry in the same transaction and redelivered after a restart. The `manager_sync` listener writes one `manager_sync_outbox` row per order; duplicate deliveries collapse onto its unique idempotency key. A scheduler (every 15 s, five rows, `FOR UPDATE SKIP LOCKED`, three-minute lease) sends `PUT /api2/sales-invoice-form/{key}` outside request threads. The key is a deterministic UUID derived from the order ID, and every attempt sends the same body, so retries after timeouts or server errors update the same invoice instead of creating duplicates. Every attempt is recorded in the append-only `manager_sync_attempts` ledger.
+
+- 2xx → `SUCCEEDED`.
+- Network errors, HTTP 408, 429 or 5xx, or an expired lease → `RETRY` with exponential backoff (30 s doubling, capped at one hour, ±20% jitter), then `DEAD_LETTER` after 10 attempts.
+- Missing item mapping, other 4xx, or HTTP 404 (Manager does not accept creating at a client-chosen key) → `DEAD_LETTER`.
+
+An administrator can requeue a dead-letter entry with a reason (audited). This is safe because it reuses the same key.
+
+**Reconciler.** Every interval, one instance (PostgreSQL advisory lock) reads `GET /api2/inventory-items` page by page and compares Manager's `QtyOnHand` with this store's on-hand quantity for mapped products. It **reports only** and never changes local stock, because stock ownership is not agreed. To tolerate stale reads, it skips products with unsent invoices or invoices sent in the last ten minutes, and marks a mismatch `SUSPECTED` first, then `DRIFT` (or `MISSING_IN_MANAGER`) only when the next poll confirms it. A failed or unrecognised response leaves previous results unchanged.
+
+**Unverified against a real Manager instance.** Manager's published OpenAPI (manager.readme.io) documents the paths, the `X-API-KEY` header and the inventory field names, but not request bodies, response envelopes or whether `PUT` creates a resource at a new key. All body assumptions are in `SalesInvoiceMapper` (`IssueDate`, `Reference`, `Customer`, `Description`, `Lines[Item, LineDescription, Qty, SalesUnitPrice]`), and the inventory response is accepted as a top-level array or the single array property of an object. Before enabling sync, read an existing invoice and the inventory list through the client's API, adjust the mapper if needed, and confirm that `PUT` to a new key creates the invoice. Reconciliation does not prevent overselling across channels; a shared allocation process is still required.
+
+**Tests.** `JdkStubManagerSyncTests` runs the scenarios against a stub on the JDK's built-in HTTP server: retries reusing one key and body with exponential backoff, duplicate event delivery, dead letters, stale and confirmed drift reads, and skipping products with unsent invoices. `WireMockManagerSyncTests` runs the same scenarios against WireMock with `mvn -Pwiremock`; WireMock must be available from the Maven repository. Both need the PostgreSQL test variables and use a throwaway schema.
+
+## Corporate inquiries
+
+Corporate products are browse-only and public API responses omit corporate prices. Customers can submit a product inquiry or open a WhatsApp link. Set `CORPORATE_WHATSAPP_NUMBER` to international digits without a leading plus sign to enable the link; when unset, the form remains available. ADMIN, MANAGER and ASSOCIATE can read inquiries at `/admin/inquiries`. The link opens WhatsApp in the customer's browser; the server does not send WhatsApp messages.
+
+Inquiry submissions with a valid CSRF token are limited to 10 attempts per client IP in a rolling five-minute window, including invalid, duplicate, honeypot and blocked attempts. The next attempt receives HTTP 429 and a `Retry-After` header; repeated attempts can extend the wait. Requests rejected by the security filter before reaching the application limit are not counted. The limit is shared across application instances through PostgreSQL. People sharing an IP also share the limit, so monitor false positives and adjust the policy before launch if necessary.
+
+The limiter uses the servlet container's client address, not an arbitrary `X-Forwarded-For` header. Behind a reverse proxy, configure trusted client-IP forwarding in the proxy and container, strip untrusted forwarding headers, and prevent direct access to the application. Otherwise users may share the proxy's limit or spoof addresses. Use deployment-edge rate limiting too; application-level limits cannot protect the network, CSRF endpoint or database from a large attack. Client addresses are stored temporarily; a scheduled task removes rate-limit rows after ten minutes of inactivity.
+
+An identical inquiry, normalized for casing, whitespace and phone formatting, is rejected for two minutes. Its temporary SHA-256 fingerprint is deleted after expiry by the scheduled cleanup. The browser also submits an empty, visually hidden website field excluded from keyboard and screen-reader navigation; a filled field is rejected.
+
+The sixth and subsequent attempts from an IP within two minutes require a five-character image challenge. The image expires after three minutes, is tied to the IP, and can be used once; a wrong answer produces a new image. A resubmission counts toward the 10-attempt limit. These safeguards cannot reliably distinguish humans from sophisticated bots or automated image recognition. The image is not accessible to all users: configure the WhatsApp contact link and provide another accessible contact channel before launch. Validate the complete deployment setup before production.
+
+Before public deployment, add consent/privacy and inquiry-retention policies, staff workflow, cart expiry/cleanup and production monitoring. Corporate product-combination inventory remains undecided. Real S3 verification, review of older untracked image objects and production-like load testing remain on hold.

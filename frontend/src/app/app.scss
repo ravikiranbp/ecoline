@@ -1,0 +1,89 @@
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem);
+  border-block-end: 1px solid #dfe4ec;
+  background: #fff;
+}
+
+.brand {
+  color: #122443;
+  font-size: 1.4rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.site-header span {
+  color: #53627a;
+}
+
+.admin-link {
+  color: #183b72;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-inline-start: auto;
+}
+
+.cart-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding-block: .4rem;
+  padding-inline: .8rem;
+  border: 1px solid #183b72;
+  border-radius: .4rem;
+  background: #fff;
+  color: #183b72;
+  cursor: pointer;
+}
+
+.badge {
+  min-inline-size: 1.4rem;
+  padding-inline: .3rem;
+  border-radius: 1rem;
+  background: #183b72;
+  color: #fff;
+  font-size: .8rem;
+  text-align: center;
+}
+
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  padding-block: .6rem;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  background: #122443;
+
+  a {
+    color: #dbe5f5;
+    text-decoration: none;
+    padding-block: .2rem;
+    border-block-end: 2px solid transparent;
+  }
+
+  a.active {
+    color: #fff;
+    border-block-end-color: #fff;
+  }
+
+  .sign-out {
+    margin-inline-start: auto;
+    background: none;
+    border: 1px solid #dbe5f5;
+    border-radius: .3rem;
+    color: #dbe5f5;
+    cursor: pointer;
+  }
+}
+
+main {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 3rem clamp(1rem, 4vw, 3rem);
+}

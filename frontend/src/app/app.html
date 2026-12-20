@@ -1,0 +1,33 @@
+<header class="site-header">
+  <a class="brand" routerLink="/">EuroLine</a>
+  <span>Electronics for home and business</span>
+  <nav class="site-nav" aria-label="Site">
+    <a routerLink="/account">My account</a>
+    @if (!isAdmin()) {
+      <button type="button" class="cart-button" (click)="cart.open.set(true)"
+              [attr.aria-label]="'Open cart, ' + cart.count() + ' items'">
+        Cart @if (cart.count()) { <span class="badge">{{ cart.count() }}</span> }
+      </button>
+    }
+    <a class="admin-link" routerLink="/admin">Staff</a>
+  </nav>
+</header>
+
+@if (isAdmin() && staff.current()) {
+  <nav class="admin-nav" aria-label="Administration">
+    @for (section of staff.sections(); track section.path) {
+      <a [routerLink]="section.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: section.path === '/admin' }">
+        {{ section.label }}</a>
+    }
+    <button type="button" class="sign-out" (click)="signOut()">Sign out</button>
+  </nav>
+}
+
+<main>
+  @if (isAdmin() && staff.current()) {
+    <app-order-reminders />
+  }
+  <router-outlet />
+</main>
+
+<app-cart-drawer />
