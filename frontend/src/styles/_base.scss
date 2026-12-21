@@ -124,13 +124,53 @@ kbd,
 
 :focus:not(:focus-visible) { outline: none; }
 
+// Smooth state changes for every interactive element (hover, focus, press). Components may extend this.
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[role='option'] {
+  transition: var(--transition-interactive);
+}
+
+// Tactile press feedback.
+button:not(:disabled):active,
+.btn:not(:disabled):active {
+  transform: scale(calc(1 - 0.03 * var(--motion)));
+  transition-duration: 90ms;
+}
+
+// Shared enter/leave animations (used with Angular's animate.enter / animate.leave).
+.fx-fade-in { animation: fx-fade-in var(--duration-base) var(--ease-out) backwards; }
+.fx-fade-out { animation: fx-fade-out var(--duration-fast) var(--ease-in-out) forwards; }
+.fx-rise-in { animation: fx-rise-in var(--duration-slow) var(--ease-out) backwards; }
+.fx-rise-out { animation: fx-rise-out var(--duration-fast) var(--ease-in-out) forwards; }
+.fx-pop-in { animation: fx-pop-in var(--duration-base) var(--ease-out) backwards; }
+.fx-pop-out { animation: fx-pop-out var(--duration-fast) var(--ease-in-out) forwards; }
+
+@keyframes fx-fade-in { from { opacity: 0; } }
+@keyframes fx-fade-out { to { opacity: 0; } }
+@keyframes fx-rise-in { from { opacity: 0; transform: translateY(calc(12px * var(--motion))); } }
+@keyframes fx-rise-out { to { opacity: 0; transform: translateY(calc(8px * var(--motion))); } }
+@keyframes fx-pop-in { from { opacity: 0; transform: translateY(calc(-6px * var(--motion))) scale(calc(1 - 0.03 * var(--motion))); } }
+@keyframes fx-pop-out { to { opacity: 0; transform: scale(calc(1 - 0.02 * var(--motion))); } }
+
+// Page changes: router View Transitions cross-fade with a slight lift.
+::view-transition-old(root) { animation: fx-fade-out var(--duration-fast) var(--ease-in-out) forwards; }
+::view-transition-new(root) { animation: fx-rise-in var(--duration-slow) var(--ease-out) backwards; }
+
+// Reduced motion: no continuous or large movement (marquee and pulses off, smooth scrolling off); interaction movement
+// is damped to 35% (a 4px lift becomes ~1.4px) so state changes still feel connected. Fades and colour easing stay.
 @media (prefers-reduced-motion: reduce) {
+  :root { --motion: 0.35; }
+
+  html { scroll-behavior: auto; }
+
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

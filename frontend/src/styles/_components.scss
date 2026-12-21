@@ -18,10 +18,10 @@
   text-decoration: none;
   cursor: pointer;
   box-shadow: var(--highlight-inset);
-  transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
+  transition: var(--transition-interactive);
 
   &:hover { border-color: var(--accent-coral); }
-  &:active { transform: translateY(1px) scale(0.99); }
+  &:active { transform: translateY(calc(1px * var(--motion))) scale(calc(1 - 0.02 * var(--motion))); }
   &:disabled,
   &[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; transform: none; }
 }
@@ -95,6 +95,8 @@
   background: transparent;
   border: 1px dashed currentColor;
 }
+
+@media (prefers-reduced-motion: reduce) { .beacon::after { animation: none; } }
 
 @keyframes beacon-pulse {
   0% { transform: scale(1); opacity: 0.55; }

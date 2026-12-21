@@ -1,0 +1,51 @@
+{
+  // Run configurations for a PostgreSQL server on this machine. Never put credentials in this file.
+  // Passwords are prompted at launch (hidden) and are not stored here.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "EuroLine backend (remote DB)",
+      "request": "launch",
+      "mainClass": "com.store.StoreApplication",
+      "projectName": "store",
+      "env": {
+        "DATABASE_URL": "jdbc:postgresql://localhost:5432/euroline_db?sslmode=disable&connectTimeout=10",
+        "DATABASE_USER": "postgres",
+        "DATABASE_PASSWORD": "${input:dbPassword}",
+        "SESSION_COOKIE_SECURE": "false",
+        "SAMPLE_DATA_ENABLED": "true",
+        "WHATSAPP_PROVIDER": "MOCK",
+        "IMAGE_STORAGE_LOCAL_DIR": "${userHome}/euroline-images",
+        "JAVA_TOOL_OPTIONS": "-Djava.awt.headless=true"
+      }
+    },
+    {
+      "type": "java",
+      "name": "EuroLine backend (remote DB, first run: create admin)",
+      "request": "launch",
+      "mainClass": "com.store.StoreApplication",
+      "projectName": "store",
+      "env": {
+        "DATABASE_URL": "jdbc:postgresql://localhost:5432/euroline_db?sslmode=disable&connectTimeout=10",
+        "DATABASE_USER": "postgres",
+        "DATABASE_PASSWORD": "${input:dbPassword}",
+        "SESSION_COOKIE_SECURE": "false",
+        "SAMPLE_DATA_ENABLED": "true",
+        "WHATSAPP_PROVIDER": "MOCK",
+        "IMAGE_STORAGE_LOCAL_DIR": "${userHome}/euroline-images",
+        "JAVA_TOOL_OPTIONS": "-Djava.awt.headless=true",
+        "STORE_BOOTSTRAP_ENABLED": "true",
+        "BOOTSTRAP_ADMIN_EMAIL": "${input:adminEmail}",
+        "BOOTSTRAP_ADMIN_DISPLAY_NAME": "${input:adminName}",
+        "BOOTSTRAP_ADMIN_PASSWORD": "${input:adminPassword}"
+      }
+    }
+  ],
+  "inputs": [
+    { "id": "dbPassword", "type": "promptString", "description": "PostgreSQL password for user postgres on localhost", "password": true },
+    { "id": "adminEmail", "type": "promptString", "description": "First admin email (used to sign in at /admin)" },
+    { "id": "adminName", "type": "promptString", "description": "First admin display name", "default": "Administrator" },
+    { "id": "adminPassword", "type": "promptString", "description": "First admin password (12+ characters)", "password": true }
+  ]
+}

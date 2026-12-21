@@ -8,7 +8,8 @@ build/
 !.env.example
 
 # Local editor settings and logs
-.vscode/
+.vscode/*
+!.vscode/launch.json
 frontend/.vscode/
 .idea/
 *.iml

@@ -4,6 +4,12 @@
   <nav class="site-nav" aria-label="Site">
     <a routerLink="/account">My account</a>
     @if (!isAdmin()) {
+      <button type="button" class="search-button" (click)="openSearch()" aria-label="Search the catalog">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>
+        </svg>
+        <kbd translate="no">Ctrl K</kbd>
+      </button>
       <button type="button" class="cart-button" (click)="cart.open.set(true)"
               [attr.aria-label]="'Open cart, ' + cart.count() + ' items'">
         Cart @if (cart.count()) { <span class="badge">{{ cart.count() }}</span> }

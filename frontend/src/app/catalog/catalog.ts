@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ApplicationRef, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,13 +10,15 @@ import { CartApi } from '../cart/cart-api';
 import { CartStore } from '../cart/cart-store';
 import { CorporateApi } from '../corporate/corporate-api';
 import { SpotlightBorder } from '../shared/spotlight-border';
+import { CategoryIcon } from './category-icon';
+import { CommandPalette } from './command-palette';
 import { CatalogApi, Category, CategoryInput, Channel, Product, ProductImage, ProductInput } from './catalog-api';
 
 interface CategoryNode extends Category { children: CategoryNode[] }
 
 @Component({
   selector: 'app-catalog',
-  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder],
+  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette],
   templateUrl: './catalog.html',
   styleUrl: './catalog.scss',
 })
@@ -27,6 +29,7 @@ export class Catalog implements OnInit {
   private readonly corporateApi = inject(CorporateApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly appRef = inject(ApplicationRef);
   private readonly searches = new Subject<string>();
   private requestId = 0;
   readonly admin = this.route.snapshot.data['admin'] === true;
@@ -83,6 +86,59 @@ export class Catalog implements OnInit {
   }
 
   searchChanged(value: string): void { this.searches.next(value); }
+
+  // Presentation helpers (Phase B). They only call existing methods; no new state logic.
+  readonly railOpen = signal(false);
+  readonly topCategories = computed(() => this.categories().filter(category => category.parentId === null));
+  readonly marqueeItems = computed(() => [
+    ...this.topCategories().map(category => ({ text: category.name, translate: true, mono: false })),
+    { text: 'Retail & Corporate', translate: false, mono: false },
+    { text: 'Prices in KWD', translate: false, mono: true },
+    { text: 'Pay via secure link', translate: false, mono: false },
+  ]);
+
+  switchChannel(channel: Channel): void {
+    if (channel === this.channel()) return;
+    const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+    if (doc.startViewTransition) {
+      doc.startViewTransition(() => {
+        this.chooseChannel(channel);
+        this.appRef.tick();
+      });
+    } else {
+      this.chooseChannel(channel);
+    }
+  }
+
+  pickCategory(id: string | null): void {
+    this.railOpen.set(false);
+    this.chooseCategory(id);
+  }
+
+  openPalette(): void {
+    window.dispatchEvent(new CustomEvent('euroline:command-palette'));
+  }
+
+  scrollToProducts(event?: Event): void {
+    event?.preventDefault();
+    document.getElementById('products-heading')?.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start',
+    });
+  }
+
+  specPreview(product: Product): string[] {
+    return product.specifications.split('\n').map(line => line.trim()).filter(Boolean).slice(0, 3);
+  }
+
+  /** "Key: value" specification lines as rows; empty when any line has no key (shown as plain text instead). */
+  specRows(product: Product): { key: string; value: string }[] {
+    const lines = product.specifications.split('\n').map(line => line.trim()).filter(Boolean);
+    const rows = lines.map(line => {
+      const separator = line.indexOf(':');
+      return separator > 0 ? { key: line.slice(0, separator).trim(), value: line.slice(separator + 1).trim() } : null;
+    });
+    return rows.every(row => row !== null) ? rows as { key: string; value: string }[] : [];
+  }
   chooseCategory(id: string | null): void {
     this.categoryId.set(id);
     void this.loadProducts();

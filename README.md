@@ -27,6 +27,8 @@ Supply `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` through your envi
 Set `DATABASE_URL` to a PostgreSQL JDBC URL, and set `DATABASE_USER` and `DATABASE_PASSWORD`. Run `mvn test` and `mvn spring-boot:run` from `backend`. Flyway runs the identity, customer, audit, event registry, shared-session, catalog, inventory, cart, corporate, ordering and Manager.io mapping migrations. Set `SESSION_COOKIE_SECURE=false` only for local HTTP development; production must use HTTPS and the secure default.
 
 From `frontend`, run `npm ci`, `npm test -- --watch=false`, and `npm start`.
+
+**VS Code:** `.vscode/launch.json` has two backend run configurations for a PostgreSQL server on the same machine (`localhost:5432`, database `euroline_db`, user `postgres`). Use **"EuroLine backend (remote DB, first run: create admin)"** once on an empty database; it also prompts for the first administrator's email, name and password. After that, use **"EuroLine backend (remote DB)"**. Passwords are prompted at launch (hidden) and never stored in the file. Change `DATABASE_URL` or `DATABASE_USER` there if your database differs; a dedicated application role is recommended over `postgres`.
 The development server proxies `/api` to the backend on port 8080. Open `/admin` to sign in and manage staff. In production, serve the frontend and API on the same origin or configure an equivalent reverse proxy.
 
 ## Staff security

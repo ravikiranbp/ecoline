@@ -44,8 +44,9 @@
 .site-header > span {
   color: var(--text-muted);
   font-size: 0.85rem;
+  white-space: nowrap;
 
-  @media (max-width: 720px) { display: none; }
+  @media (max-width: 1180px) { display: none; }
 }
 
 .site-nav {
@@ -53,6 +54,7 @@
   align-items: center;
   gap: 1rem;
   margin-inline-start: auto;
+  white-space: nowrap;
 
   > a {
     color: var(--text-secondary);
@@ -65,7 +67,8 @@
 .admin-link { color: var(--text-secondary); }
 
 .cart-button,
-.language-toggle {
+.language-toggle,
+.search-button {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -79,13 +82,28 @@
   font-weight: 600;
   cursor: pointer;
   box-shadow: var(--highlight-inset);
-  transition: transform var(--duration-fast) var(--ease-out);
+  transition: var(--transition-interactive);
 
   &:hover { border-color: var(--accent-coral); }
-  &:active { transform: scale(0.97); }
+  &:active { transform: scale(calc(1 - 0.03 * var(--motion))); }
 }
 
 .language-toggle { color: var(--text-secondary); }
+
+.search-button {
+  color: var(--text-secondary);
+
+  kbd {
+    padding-inline: 0.3rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--bg-void);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+  }
+
+  @media (max-width: 560px) { kbd { display: none; } }
+}
 
 // Cart count chip (scoped to the shell; the global .badge primitive is separate).
 .cart-button .badge {

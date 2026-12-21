@@ -9,8 +9,8 @@ import { CartStore } from './cart-store';
   imports: [RouterLink],
   template: `
     @if (store.open()) {
-      <div class="backdrop" (click)="close()" aria-hidden="true"></div>
-      <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title"
+      <div class="backdrop" (click)="close()" aria-hidden="true" animate.enter="fx-fade-in" animate.leave="fx-fade-out"></div>
+      <aside class="drawer" animate.enter="drawer-in" animate.leave="drawer-out" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title"
              (keydown.escape)="close()">
         <header>
           <h2 id="cart-drawer-title">Your cart</h2>
@@ -58,7 +58,13 @@ import { CartStore } from './cart-store';
   `,
   styles: [`
     .backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 35%); z-index: 20; }
-    :host-context([dir="rtl"]) .drawer { box-shadow: 2px 0 12px rgb(0 0 0 / 20%); }
+    :host-context([dir="rtl"]) .drawer { box-shadow: 2px 0 12px rgb(0 0 0 / 20%); --slide: -1; }
+    .drawer { --slide: 1; }
+    .drawer-in { animation: drawer-in var(--duration-slow) var(--ease-out) backwards; }
+    .drawer-out { animation: drawer-out var(--duration-base) var(--ease-in-out) forwards; }
+    @keyframes drawer-in { from { opacity: 0; transform: translateX(calc(100% * var(--slide) * var(--motion))); } }
+    @keyframes drawer-out { to { opacity: 0; transform: translateX(calc(100% * var(--slide) * var(--motion))); } }
+    li { transition: opacity var(--duration-base) var(--ease-out); }
     .drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inline-size: min(26rem, 100%);
       background: var(--bg-surface); z-index: 21; padding: 1.25rem; overflow-y: auto; box-shadow: -2px 0 12px rgb(0 0 0 / 20%); }
     header { display: flex; justify-content: space-between; align-items: center; }

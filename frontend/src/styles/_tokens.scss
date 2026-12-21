@@ -51,10 +51,21 @@
   --radius-pill: 999px;
   --shadow-float: 0 24px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-hairline);
 
-  // Motion: only transform and opacity are animated.
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --duration-fast: 140ms;
-  --duration-base: 240ms;
+  // Motion. Smooth, physical easing; durations tuned for UI (fast hover, slightly slower layout moves).
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --duration-fast: 180ms;
+  --duration-base: 280ms;
+  --duration-slow: 420ms;
+  // Distance multiplier for movement; 0 when the user prefers reduced motion (fades stay).
+  --motion: 1;
+  --transition-interactive:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
 
   // Layers
   --z-header: 30;

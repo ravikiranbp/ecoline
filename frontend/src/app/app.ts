@@ -38,6 +38,12 @@ export class App implements OnInit {
     this.translator.switchTo(this.translator.language === 'en' ? 'ar' : 'en');
   }
 
+  /** Opens the catalog command palette, navigating to the storefront first when needed. */
+  protected async openSearch(): Promise<void> {
+    if (this.router.url.split('?')[0] !== '/') await this.router.navigateByUrl('/');
+    window.dispatchEvent(new CustomEvent('euroline:command-palette'));
+  }
+
   protected async signOut(): Promise<void> {
     try {
       await this.staffApi.logout();
