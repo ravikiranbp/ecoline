@@ -42,7 +42,7 @@
             <div class="category-row">
               <button type="button" class="category-button" (click)="chooseCategory(category.id)"
                       [attr.aria-current]="categoryId() === category.id ? 'true' : null">
-                {{ category.name }} @if (admin && !category.active) { <span>(inactive)</span> }
+                <span data-mt>{{ category.name }}</span> @if (admin && !category.active) { <span>(inactive)</span> }
               </button>
               @if (admin) {
                 <button type="button" class="link-button" (click)="editCategory(category)"
@@ -80,11 +80,11 @@
             }
           </button>
           <div class="card-content">
-            <span class="tag">{{ categoryName(product.categoryId) }}</span>
+            <span class="tag" data-mt>{{ categoryName(product.categoryId) }}</span>
             @if (admin && !product.active) { <span class="tag">Inactive</span> }
             <p class="sku">SKU {{ product.sku }}</p>
-            <h3>{{ product.name }}</h3>
-            <p class="snippet">{{ product.description || 'Product details available.' }}</p>
+            <h3 data-mt>{{ product.name }}</h3>
+            <p class="snippet" data-mt>{{ product.description || 'Product details available.' }}</p>
             @if (!admin && channel() === 'RETAIL') {
               <p class="stock">{{ product.inStock ? 'In stock' : 'Out of stock' }}</p>
             }
@@ -114,16 +114,16 @@
     <div class="overlay">
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="details-title">
         <div class="dialog-heading">
-          <h2 id="details-title">{{ product.name }}</h2>
+          <h2 id="details-title" data-mt>{{ product.name }}</h2>
           <button type="button" class="secondary" (click)="selected.set(null)">Close</button>
         </div>
-        <p>{{ categoryName(product.categoryId) }} · SKU {{ product.sku }}</p>
+        <p><span data-mt>{{ categoryName(product.categoryId) }}</span> · SKU {{ product.sku }}</p>
         @if (visibleImage(product); as image) {
           <img class="detail-image" [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="320" height="240">
         }
-        <p>{{ product.description }}</p>
+        <p data-mt>{{ product.description }}</p>
         <h3>Technical specifications</h3>
-        <p class="preserve">{{ product.specifications || 'Specifications not provided.' }}</p>
+        <p class="preserve" data-mt>{{ product.specifications || 'Specifications not provided.' }}</p>
         @if (!admin && channel() === 'CORPORATE') {
           <strong>Contact us for a quote</strong>
           @if (contactLoaded()) {

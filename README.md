@@ -45,7 +45,9 @@ With Docker available, `mvn -Ptestcontainers "-Dtest=MigrationContainerTests" te
 
 ## Sample catalog (development only)
 
-Set `SAMPLE_DATA_ENABLED=true` to insert 20 generic, unbranded electronics products in six categories (Laptops, Smartphones, Monitors, Audio, Networking, Accessories) on startup. Items cover Retail-only, Corporate-only and both channels, with KWD prices at three decimals and some Retail quantity tiers. The seeder is idempotent by category slug and `SAMPLE-` SKU and never overwrites existing rows. It does not add stock: adjust quantities through the audited inventory screen. Never enable it in production.
+Set `SAMPLE_DATA_ENABLED=true` to insert 60 generic, unbranded electronics products in six categories (Laptops, Smartphones, Monitors, Audio, Networking, Accessories) on startup, from `backend/src/main/resources/sample-data/catalog.json`. The descriptions and specifications are original demo content. Items cover Retail-only, Corporate-only and both channels, with KWD prices at three decimals and some Retail quantity tiers. The seeder is idempotent by category slug and `SAMPLE-` SKU and never overwrites existing rows. It does not add stock or images: adjust quantities through the audited inventory screen. Never enable it in production.
+
+For local demos without S3, set `IMAGE_STORAGE_LOCAL_DIR` to a folder (with `IMAGE_STORAGE_ENABLED=false`) to store product images on disk. It only accepts the application's generated keys, cannot be combined with S3, and is for development only. Demo images are generated illustrations uploaded through the normal admin image endpoint; no third-party product images or text are used.
 
 ## Categories
 
@@ -130,6 +132,14 @@ A scheduler thread on each instance claims up to 10 due rows every 10 seconds wi
 - Outcome unknown (read timeout, HTTP 5xx, response without message ID, worker crash leaving an expired lease) → `UNCERTAIN`. The Cloud API has no documented idempotency key, so these are never retried automatically, preventing duplicate messages. Staff should check with the customer.
 
 The outbox `deduplication_key` (one row per order, event and recipient) prevents duplicate queueing. A notification already in progress cannot be cancelled; if an order is cancelled at that moment, its order-received message may still be sent. ADMIN and MANAGER can review and cancel queued notifications at `/admin/notifications`. Manual requeueing of dead-letter or uncertain notifications is not implemented. Provider webhooks (read and delivery receipts) are not processed.
+
+## Arabic (RTL)
+
+The header has an **العربية / English** toggle on every page, including staff pages. English is the default, and the choice is saved in the browser. Switching reloads the page, sets `lang="ar" dir="rtl"`, uses Kuwaiti Arabic date formatting and applies Arabic system fonts. Layout mirrors automatically because styles use CSS logical properties.
+
+- **Interface text** (buttons, labels, messages, statuses and server error messages) is translated from the dictionary in `frontend/src/app/core/i18n/ar.ts`, applied to the rendered page by `PageTranslator`. Add new English UI text there, or it stays in English. The Arabic was machine-assisted and should be reviewed by a native speaker before launch.
+- **Product data** (names, descriptions, specifications, category names; elements marked `data-mt`) is translated on the device by Chrome's built-in Translator API (desktop Chrome and Edge 138+). Nothing is sent to a server. The first time, the shopper clicks a one-time button to download the model. In other browsers, including Safari, iPhone browsers and Firefox, product data stays in English.
+- Prices, SKUs, phone numbers, values typed into forms and anything marked `translate="no"` are never changed.
 
 ## Customer account foundations
 

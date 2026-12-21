@@ -87,3 +87,25 @@ main {
   margin-inline: auto;
   padding: 3rem clamp(1rem, 4vw, 3rem);
 }
+.language-toggle {
+  padding-block: .4rem;
+  padding-inline: .8rem;
+  border: 1px solid #c9d3e3;
+  border-radius: .4rem;
+  background: #f1f5fb;
+  color: #183b72;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+
+.translation-notice {
+  padding: .75rem 1rem;
+  margin-block-end: 1rem;
+  border: 1px solid #f2d98c;
+  border-radius: .4rem;
+  background: #fff8e1;
+
+  button { margin-inline-end: .75rem; }
+}
+

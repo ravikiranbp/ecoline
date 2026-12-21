@@ -35,7 +35,7 @@ class ImageDeletionWorker {
 
     @Scheduled(fixedDelay = 60000, initialDelay = 60000)
     void process() {
-        if (!properties.enabled()) return;
+        if (!storage.available()) return;
         transactions.executeWithoutResult(status -> queueExpiredUploads());
         for (int i = 0; i < 20; i++) {
             var job = transactions.execute(status -> claim());

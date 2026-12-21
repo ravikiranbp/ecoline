@@ -10,6 +10,11 @@
       </button>
     }
     <a class="admin-link" routerLink="/admin">Staff</a>
+    <button type="button" class="language-toggle" translate="no" (click)="toggleLanguage()"
+            [attr.lang]="translator.language === 'en' ? 'ar' : 'en'"
+            [attr.aria-label]="translator.language === 'en' ? 'التبديل إلى العربية' : 'Switch to English'">
+      {{ translator.language === 'en' ? 'العربية' : 'English' }}
+    </button>
   </nav>
 </header>
 
@@ -24,6 +29,14 @@
 }
 
 <main>
+  @if (translator.language === 'ar' && translator.machineState() === 'needs-download') {
+    <p class="translation-notice">
+      <button type="button" (click)="translator.enableMachineTranslation()">ترجمة تفاصيل المنتجات</button>
+      أسماء المنتجات وأوصافها بالإنجليزية. اضغط لتنزيل الترجمة التلقائية على جهازك (مرة واحدة).
+    </p>
+  } @else if (translator.language === 'ar' && translator.machineState() === 'downloading') {
+    <p class="translation-notice" role="status">جارٍ تجهيز الترجمة التلقائية لتفاصيل المنتجات...</p>
+  }
   @if (isAdmin() && staff.current()) {
     <app-order-reminders />
   }

@@ -24,7 +24,7 @@ import { CartStore } from './cart-store';
           <ul>
             @for (item of cart.items; track item.productId) {
               <li>
-                <strong>{{ item.name }}</strong>
+                <strong data-mt>{{ item.name }}</strong>
                 @if (item.unitPrice) { <span>KWD {{ item.unitPrice }} each</span> }
                 @if (!item.purchasable) {
                   <span class="warning" role="status">
@@ -58,6 +58,7 @@ import { CartStore } from './cart-store';
   `,
   styles: [`
     .backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 35%); z-index: 20; }
+    :host-context([dir="rtl"]) .drawer { box-shadow: 2px 0 12px rgb(0 0 0 / 20%); }
     .drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inline-size: min(26rem, 100%);
       background: #fff; z-index: 21; padding: 1.25rem; overflow-y: auto; box-shadow: -2px 0 12px rgb(0 0 0 / 20%); }
     header { display: flex; justify-content: space-between; align-items: center; }

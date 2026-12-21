@@ -27,11 +27,12 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 @ConfigurationProperties(prefix = "store.images")
 record ImageStorageProperties(boolean enabled, URI endpoint, String region, String bucket,
-                              String accessKey, String secretKey) {
+                              String accessKey, String secretKey, String localDirectory) {
     @Override
     public String toString() {
         return "ImageStorageProperties[enabled=" + enabled + ", endpoint=" + endpoint
-                + ", region=" + region + ", bucket=" + bucket + ", credentials=redacted]";
+                + ", region=" + region + ", bucket=" + bucket + ", localDirectory=" + localDirectory
+                + ", credentials=redacted]";
     }
 }
 
@@ -41,15 +42,35 @@ class ImageStorageConfiguration {}
 
 @Service
 class ImageStorage {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ImageStorage.class);
+    private static final java.util.regex.Pattern KEY =
+            java.util.regex.Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.webp");
     private final ImageStorageProperties properties;
     private final S3Client client;
+    /** Development-only filesystem store, used when S3 is disabled and IMAGE_STORAGE_LOCAL_DIR is set. */
+    private final java.nio.file.Path local;
 
     ImageStorage(ImageStorageProperties properties) {
         this.properties = properties;
         if (!properties.enabled()) {
             this.client = null;
+            var dir = properties.localDirectory();
+            if (dir == null || dir.isBlank()) {
+                this.local = null;
+                return;
+            }
+            try {
+                this.local = java.nio.file.Files.createDirectories(java.nio.file.Path.of(dir.trim())).toRealPath();
+            } catch (IOException exception) {
+                throw new IllegalStateException("Cannot use local image directory " + dir, exception);
+            }
+            log.warn("event=image_storage_local directory={} note=development_only", local);
             return;
         }
+        if (properties.localDirectory() != null && !properties.localDirectory().isBlank()) {
+            throw new IllegalStateException("Configure either S3 image storage or a local image directory, not both");
+        }
+        this.local = null;
         if (properties.endpoint() == null || !"https".equalsIgnoreCase(properties.endpoint().getScheme())
                 || properties.endpoint().getHost() == null || properties.endpoint().getUserInfo() != null
                 || properties.region().isBlank() || properties.bucket().isBlank()
@@ -97,18 +118,46 @@ class ImageStorage {
 
     void upload(String key, byte[] bytes) {
         requireEnabled();
+        if (local != null) {
+            try {
+                var target = localPath(key);
+                var temp = java.nio.file.Files.createTempFile(local, "upload-", ".tmp");
+                java.nio.file.Files.write(temp, bytes);
+                java.nio.file.Files.move(temp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException exception) {
+                throw new java.io.UncheckedIOException(exception);
+            }
+            return;
+        }
         client.putObject(PutObjectRequest.builder().bucket(properties.bucket()).key(key)
                 .contentType("image/webp").build(), RequestBody.fromBytes(bytes));
     }
 
     byte[] read(String key) {
         requireEnabled();
+        if (local != null) {
+            try {
+                return java.nio.file.Files.readAllBytes(localPath(key));
+            } catch (java.nio.file.NoSuchFileException exception) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found");
+            } catch (IOException exception) {
+                throw new java.io.UncheckedIOException(exception);
+            }
+        }
         return client.getObjectAsBytes(GetObjectRequest.builder().bucket(properties.bucket()).key(key).build())
                 .asByteArray();
     }
 
     void delete(String key) {
         requireEnabled();
+        if (local != null) {
+            try {
+                java.nio.file.Files.deleteIfExists(localPath(key));
+            } catch (IOException exception) {
+                throw new java.io.UncheckedIOException(exception);
+            }
+            return;
+        }
         var versioning = client.getBucketVersioning(GetBucketVersioningRequest.builder()
                 .bucket(properties.bucket()).build()).statusAsString();
         if (versioning != null && !versioning.isBlank()) {
@@ -123,8 +172,20 @@ class ImageStorage {
         if (client != null) client.close();
     }
 
+    boolean available() {
+        return client != null || local != null;
+    }
+
+    /** Resolves a generated key inside the local directory; rejects anything else (no path traversal). */
+    private java.nio.file.Path localPath(String key) {
+        if (key == null || !KEY.matcher(key).matches()) {
+            throw new IllegalArgumentException("Invalid image storage key");
+        }
+        return local.resolve(key);
+    }
+
     private void requireEnabled() {
-        if (client == null) {
+        if (client == null && local == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image storage is not configured");
         }
     }

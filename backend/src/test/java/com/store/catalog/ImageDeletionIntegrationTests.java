@@ -29,8 +29,9 @@ class ImageDeletionIntegrationTests {
     @Test
     void deletesAndRetriesFailedJobsUntilDeadLetter() {
         var storage = mock(ImageStorage.class);
+        org.mockito.Mockito.when(storage.available()).thenReturn(true);
         var worker = new ImageDeletionWorker(jdbc, transactions, storage,
-                new ImageStorageProperties(true, null, "", "", "", ""));
+                new ImageStorageProperties(true, null, "", "", "", "", null));
         var successful = UUID.randomUUID() + ".webp";
         jdbc.update("insert into image_deletion_jobs (storage_key) values (?)", successful);
         worker.process();
@@ -60,8 +61,9 @@ class ImageDeletionIntegrationTests {
     @Test
     void failedUploadIsDurablyQueuedButSuccessfulUploadIsKept() throws Exception {
         var storage = mock(ImageStorage.class);
+        org.mockito.Mockito.when(storage.available()).thenReturn(true);
         var worker = new ImageDeletionWorker(jdbc, transactions, storage,
-                new ImageStorageProperties(true, null, "", "", "", ""));
+                new ImageStorageProperties(true, null, "", "", "", "", null));
         var service = new ProductImageService(jdbc, storage, transactionManager);
         var category = UUID.randomUUID();
         var product = UUID.randomUUID();
@@ -100,8 +102,9 @@ class ImageDeletionIntegrationTests {
     @Test
     void cleanupSkipsAnUploadWhoseReservationIsLocked() throws Exception {
         var storage = mock(ImageStorage.class);
+        org.mockito.Mockito.when(storage.available()).thenReturn(true);
         var worker = new ImageDeletionWorker(jdbc, transactions, storage,
-                new ImageStorageProperties(true, null, "", "", "", ""));
+                new ImageStorageProperties(true, null, "", "", "", "", null));
         var key = UUID.randomUUID() + ".webp";
         jdbc.update("insert into image_upload_reservations (storage_key, expires_at) values (?, now())", key);
         var locked = new CountDownLatch(1);

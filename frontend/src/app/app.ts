@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -7,6 +7,7 @@ import { StaffApi } from './admin/staff-api';
 import { CartDrawer } from './cart/cart-drawer';
 import { CartStore } from './cart/cart-store';
 import { StaffSession } from './core/staff-session';
+import { PageTranslator } from './core/i18n/page-translator';
 
 @Component({
   imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer],
@@ -19,6 +20,8 @@ export class App implements OnInit {
   protected readonly cart = inject(CartStore);
   protected readonly staff = inject(StaffSession);
   private readonly staffApi = inject(StaffApi);
+  protected readonly translator = inject(PageTranslator);
+  private readonly host = inject(ElementRef<HTMLElement>);
   private readonly url = toSignal(this.router.events.pipe(
     filter(event => event instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
   protected readonly isAdmin = computed(() => {
@@ -28,6 +31,11 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.cart.refresh().catch(() => undefined);
+    this.translator.start(this.host.nativeElement.ownerDocument.body);
+  }
+
+  protected toggleLanguage(): void {
+    this.translator.switchTo(this.translator.language === 'en' ? 'ar' : 'en');
   }
 
   protected async signOut(): Promise<void> {

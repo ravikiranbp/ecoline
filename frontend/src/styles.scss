@@ -8,3 +8,14 @@ body {
   background: #f7f9fc;
   font-family: system-ui, sans-serif;
 }
+
+/* System fonts with Arabic coverage (Windows, macOS/iOS, Android) — no font download needed. */
+html[lang="ar"] body {
+  font-family: "Segoe UI", "SF Arabic", "Geeza Pro", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+

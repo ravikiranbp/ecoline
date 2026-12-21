@@ -55,6 +55,8 @@ store:
     bucket: ${IMAGE_STORAGE_BUCKET:}
     access-key: ${IMAGE_STORAGE_ACCESS_KEY:}
     secret-key: ${IMAGE_STORAGE_SECRET_KEY:}
+    # Development only: store images in this directory when S3 is disabled. Never use in production.
+    local-directory: ${IMAGE_STORAGE_LOCAL_DIR:}
 server:
   compression:
     enabled: true

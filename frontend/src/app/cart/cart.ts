@@ -38,7 +38,7 @@ import { CartStore } from './cart-store';
       <button type="button" [disabled]="loading()" (click)="reload()">Refresh prices and stock</button>
       @for (item of current.items; track item.productId) {
         <article>
-          <h2>{{ item.name }}</h2>
+          <h2 data-mt>{{ item.name }}</h2>
           @if (item.sku) { <p>SKU {{ item.sku }}</p> }
           @if (item.unitPrice; as price) { <p>KWD {{ price }} each</p> }
           @if (!item.purchasable) { <p role="status">Unavailable at this quantity. Available: {{ item.available }}.</p> }
