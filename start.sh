@@ -211,11 +211,25 @@ wait_for_url "$BACKEND_URL/api/categories" "Backend" 300 "$RUN_DIR/backend.log" 
 ok "Backend is running on $BACKEND_URL."
 
 # --- 3. Frontend ---------------------------------------------------------------------------------------------
-# Reinstall when node_modules is missing, incomplete (an interrupted npm ci) or older than package-lock.json.
-if [[ ! -f "$ROOT/frontend/node_modules/@angular/cli/package.json" \
-      || "$ROOT/frontend/package-lock.json" -nt "$ROOT/frontend/node_modules/.package-lock.json" ]]; then
-  info "Installing frontend packages (first run can take several minutes)..."
-  (cd "$ROOT/frontend" && npm ci) >"$RUN_DIR/frontend-install.log" 2>&1 \
+# Force the public npm registry for every npm call below. Environment variables override user/global .npmrc
+# files and any machine-level NPM_CONFIG_REGISTRY (e.g. a company Nexus); Corepack uses its own variable.
+export npm_config_registry="https://registry.npmjs.org/"
+export COREPACK_NPM_REGISTRY="https://registry.npmjs.org"
+info "npm registry: $(cd "$ROOT/frontend" && npm config get registry)"
+
+# Reinstall when node_modules is missing, incomplete (an interrupted npm ci), older than package-lock.json,
+# or was installed from a registry other than registry.npmjs.org.
+INSTALLED_LOCK="$ROOT/frontend/node_modules/.package-lock.json"
+foreign_packages() { # 0 when node_modules has packages downloaded from a registry other than npmjs
+  local all public
+  all=$(grep -c '"resolved": "http' "$INSTALLED_LOCK" || true)
+  public=$(grep -c '"resolved": "https://registry.npmjs.org/' "$INSTALLED_LOCK" || true)
+  [[ "$all" != "$public" ]]
+}
+if [[ ! -f "$ROOT/frontend/node_modules/@angular/cli/package.json" || ! -f "$INSTALLED_LOCK" \
+      || "$ROOT/frontend/package-lock.json" -nt "$INSTALLED_LOCK" ]] || foreign_packages; then
+  info "Installing frontend packages from registry.npmjs.org (first run can take several minutes)..."
+  (cd "$ROOT/frontend" && npm ci --registry="$npm_config_registry") >"$RUN_DIR/frontend-install.log" 2>&1 \
     || { tail -n 40 "$RUN_DIR/frontend-install.log" >&2; fail "npm ci failed (see .run/frontend-install.log)."; }
 fi
 info "Starting the frontend (first compile can take a few minutes)..."
