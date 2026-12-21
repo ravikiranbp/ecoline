@@ -29,6 +29,26 @@ Set `DATABASE_URL` to a PostgreSQL JDBC URL, and set `DATABASE_USER` and `DATABA
 From `frontend`, run `npm ci`, `npm test -- --watch=false`, and `npm start`.
 
 **VS Code:** `.vscode/launch.json` has two backend run configurations for a PostgreSQL server on the same machine (`localhost:5432`, database `euroline_db`, user `postgres`). Use **"EuroLine backend (remote DB, first run: create admin)"** once on an empty database; it also prompts for the first administrator's email, name and password. After that, use **"EuroLine backend (remote DB)"**. Passwords are prompted at launch (hidden) and never stored in the file. Change `DATABASE_URL` or `DATABASE_USER` there if your database differs; a dedicated application role is recommended over `postgres`.
+
+### Running on a laptop with PostgreSQL
+
+1. **Install:** JDK 25, Maven, Node.js 22 or newer, Git, and VS Code with the **Extension Pack for Java**.
+2. **Clone and install the frontend:**
+   ```powershell
+   git clone https://github.com/ravikiranbp/ecoline.git
+   cd ecoline\frontend
+   npm ci
+   ```
+3. **Make sure the database exists and is empty** (skip if already created):
+   ```powershell
+   psql -h localhost -U postgres -c "CREATE DATABASE euroline_db;"
+   ```
+4. **Start the backend:** open the `ecoline` folder in VS Code, go to **Run and Debug**, and choose **"EuroLine backend (remote DB, first run: create admin)"**. Enter the database password and the admin email, name and password (at least 12 characters). On startup Flyway creates all tables, the admin account is created and the 60 demo products are seeded.
+5. **From then on**, use **"EuroLine backend (remote DB)"**. The first-run configuration fails once an administrator exists.
+6. **Start the frontend:** run `npm start` in `ecoline\frontend`, open http://localhost:4200 and sign in at `/admin`.
+7. **Demo data:** stock starts at 0; add it on the **Inventory** page. Products show "No image" until you upload WebP images on the **Catalog** page; they are stored in an `euroline-images` folder in your home directory (development only).
+
+If the laptop is not on a corporate network, Maven and npm download dependencies from the public registries.
 The development server proxies `/api` to the backend on port 8080. Open `/admin` to sign in and manage staff. In production, serve the frontend and API on the same origin or configure an equivalent reverse proxy.
 
 ## Staff security
