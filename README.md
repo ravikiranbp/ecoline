@@ -28,7 +28,7 @@ Set `DATABASE_URL` to a PostgreSQL JDBC URL, and set `DATABASE_USER` and `DATABA
 
 From `frontend`, run `npm ci`, `npm test -- --watch=false`, and `npm start`.
 
-**VS Code:** `.vscode/launch.json` has two backend run configurations for a PostgreSQL server on the same machine (`localhost:5432`, database `euroline_db`, user `postgres`). Use **"EuroLine backend (remote DB, first run: create admin)"** once on an empty database; it also prompts for the first administrator's email, name and password. After that, use **"EuroLine backend (remote DB)"**. Passwords are prompted at launch (hidden) and never stored in the file. Change `DATABASE_URL` or `DATABASE_USER` there if your database differs; a dedicated application role is recommended over `postgres`.
+**VS Code:** `.vscode/launch.json` has two backend run configurations for a PostgreSQL server on the same machine (`localhost:5432`, database `euroline_db`, user `euroline_admin`). Use **"EuroLine backend (remote DB, first run: create admin)"** once on an empty database; it also prompts for the first administrator's email, name and password. After that, use **"EuroLine backend (remote DB)"**. Passwords are prompted at launch (hidden) and never stored in the file. Change `DATABASE_URL` or `DATABASE_USER` there if your database differs; `euroline_admin` must own the database and its `public` schema (`ALTER DATABASE euroline_db OWNER TO euroline_admin; ALTER SCHEMA public OWNER TO euroline_admin;`, run once as `postgres`).
 
 ### Running on a laptop with PostgreSQL
 

@@ -11,7 +11,7 @@
       "projectName": "store",
       "env": {
         "DATABASE_URL": "jdbc:postgresql://localhost:5432/euroline_db?sslmode=disable&connectTimeout=10",
-        "DATABASE_USER": "postgres",
+        "DATABASE_USER": "euroline_admin",
         "DATABASE_PASSWORD": "${input:dbPassword}",
         "SESSION_COOKIE_SECURE": "false",
         "SAMPLE_DATA_ENABLED": "true",
@@ -28,7 +28,7 @@
       "projectName": "store",
       "env": {
         "DATABASE_URL": "jdbc:postgresql://localhost:5432/euroline_db?sslmode=disable&connectTimeout=10",
-        "DATABASE_USER": "postgres",
+        "DATABASE_USER": "euroline_admin",
         "DATABASE_PASSWORD": "${input:dbPassword}",
         "SESSION_COOKIE_SECURE": "false",
         "SAMPLE_DATA_ENABLED": "true",
@@ -43,7 +43,7 @@
     }
   ],
   "inputs": [
-    { "id": "dbPassword", "type": "promptString", "description": "PostgreSQL password for user postgres on localhost", "password": true },
+    { "id": "dbPassword", "type": "promptString", "description": "PostgreSQL password for user euroline_admin on localhost", "password": true },
     { "id": "adminEmail", "type": "promptString", "description": "First admin email (used to sign in at /admin)" },
     { "id": "adminName", "type": "promptString", "description": "First admin display name", "default": "Administrator" },
     { "id": "adminPassword", "type": "promptString", "description": "First admin password (12+ characters)", "password": true }

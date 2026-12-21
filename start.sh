@@ -3,7 +3,7 @@
 # Works in Git Bash (Windows), Linux and macOS. Press Ctrl+C to stop everything this script started.
 #
 # Configuration (environment variables, or a git-ignored .env.local file next to this script):
-#   DB_HOST=localhost DB_PORT=5432 DB_NAME=euroline_db DB_USER=postgres DB_PASSWORD=<prompted if unset>
+#   DB_HOST=localhost DB_PORT=5432 DB_NAME=euroline_db DB_USER=euroline_admin DB_PASSWORD=<prompted if unset>
 #   PGDATA=<data directory>   start PostgreSQL with pg_ctl when it is not running (portable/ZIP installs)
 #   PG_BIN=<folder>           folder containing psql/pg_isready/pg_ctl when they are not on PATH
 #   SAMPLE_DATA=true          seed the 60 demo products (default true)
@@ -31,7 +31,7 @@ fi
 DB_HOST="${DB_HOST:-localhost}"
 DB_PORT="${DB_PORT:-5432}"
 DB_NAME="${DB_NAME:-euroline_db}"
-DB_USER="${DB_USER:-postgres}"
+DB_USER="${DB_USER:-euroline_admin}"
 SAMPLE_DATA="${SAMPLE_DATA:-true}"
 IMAGE_DIR="${IMAGE_DIR:-$HOME/euroline-images}"
 OPEN_BROWSER="${OPEN_BROWSER:-true}"
