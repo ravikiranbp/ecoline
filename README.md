@@ -32,6 +32,10 @@ From `frontend`, run `npm ci`, `npm test -- --watch=false`, and `npm start`.
 
 ### Running on a laptop with PostgreSQL
 
+**One command:** from the project folder, run `./start.sh` (Git Bash on Windows, or a terminal on Linux/macOS). It checks the prerequisites; starts PostgreSQL if it is not running (Windows service, `systemctl`, Homebrew, or `pg_ctl` when `PGDATA` is set); creates `euroline_db` if missing; asks for the database password; on a fresh database asks for the first administrator; builds and starts the backend, installs and starts the frontend, waits until both respond and opens http://localhost:4200. Press **Ctrl+C** to stop everything it started. Logs are in `.run/`. Settings such as `DB_USER`, `DB_PORT`, `DB_PASSWORD` or `PG_BIN` can be set as environment variables or in a git-ignored `.env.local` file; run `./start.sh --help` for the list.
+
+The manual steps below do the same with VS Code.
+
 1. **Install:** JDK 25, Maven, Node.js 22 or newer, Git, and VS Code with the **Extension Pack for Java**.
 2. **Clone and install the frontend:**
    ```powershell
