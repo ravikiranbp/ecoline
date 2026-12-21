@@ -19,9 +19,9 @@ h1, h2, p {
 
 .panel {
   padding: 1.5rem;
-  border: 1px solid #dfe4ec;
+  border: 1px solid var(--border-hairline);
   border-radius: .75rem;
-  background: #fff;
+  background: var(--bg-surface);
 }
 
 form {
@@ -32,7 +32,7 @@ form {
 input:not([type='checkbox']) {
   width: 100%;
   padding: .7rem;
-  border: 1px solid #8a9ab1;
+  border: 1px solid var(--border-strong);
   border-radius: .35rem;
   font: inherit;
 }
@@ -41,7 +41,7 @@ fieldset {
   display: grid;
   gap: .5rem;
   margin: .5rem 0;
-  border: 1px solid #dfe4ec;
+  border: 1px solid var(--border-hairline);
 }
 
 .check {
@@ -52,10 +52,10 @@ fieldset {
 
 button {
   padding: .65rem 1rem;
-  border: 1px solid #183b72;
+  border: 1px solid var(--accent-coral);
   border-radius: .35rem;
-  background: #183b72;
-  color: #fff;
+  background: var(--accent-coral);
+  color: var(--ink-on-accent);
   font: inherit;
   cursor: pointer;
 }
@@ -66,8 +66,8 @@ button:disabled {
 }
 
 button.secondary {
-  background: #fff;
-  color: #183b72;
+  background: var(--bg-surface);
+  color: var(--accent-coral);
 }
 
 .actions {
@@ -87,7 +87,7 @@ button.secondary {
   align-items: center;
   gap: 1rem;
   padding-block: .8rem;
-  border-block-end: 1px solid #e6eaf0;
+  border-block-end: 1px solid var(--border-hairline);
 }
 
 .accounts span {
@@ -95,9 +95,9 @@ button.secondary {
   overflow-wrap: anywhere;
 }
 
-.error { color: #a32121; }
-.notice { color: #126139; }
-small { color: #53627a; }
+.error { color: var(--status-danger); }
+.notice { color: var(--status-ok); }
+small { color: var(--text-secondary); }
 
 .sr-only {
   position: absolute;

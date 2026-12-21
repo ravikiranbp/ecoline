@@ -76,7 +76,7 @@ import { errorMessage } from './staff-api';
       <button type="button" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
     }
   `,
-  styles: [`article { background: white; border: 1px solid #d6deea; padding: 1rem; margin-block: 1rem; }
+  styles: [`article { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
     section { margin-block-end: 1.5rem; }
     form { display: grid; gap: .5rem; max-inline-size: 35rem; }`],
 })

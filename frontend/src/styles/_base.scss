@@ -1,0 +1,136 @@
+// App shell: anodized canvas, film grain, hairline grid, typography and accessibility defaults.
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg-void);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  position: relative;
+  min-block-size: 100vh;
+  margin: 0;
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+// Machined-metal film grain (inline SVG feTurbulence, ~2.5% opacity) plus a faint architectural hairline grid
+// that fades out towards the edges. Static layers: nothing here animates.
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+body::after {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 85%);
+}
+
+html[lang='ar'] body {
+  font-family: var(--font-arabic);
+  line-height: 1.7;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: var(--tracking-display);
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+html[lang='ar'] :is(h1, h2, h3, h4) {
+  font-family: var(--font-arabic);
+  letter-spacing: 0;
+}
+
+h1 { font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem); }
+h2 { font-size: clamp(1.2rem, 1rem + 0.8vw, 1.6rem); }
+h3 { font-size: 1.1rem; }
+
+a {
+  color: var(--accent-coral);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover { color: var(--accent-coral-hover); }
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+input,
+select,
+textarea {
+  color: var(--text-primary);
+  background: var(--bg-void);
+  border-color: var(--border-strong);
+}
+
+input::placeholder,
+textarea::placeholder { color: var(--text-muted); }
+
+label { color: var(--text-secondary); }
+
+// Telemetry: SKUs, KWD prices, order codes, counts and timestamps never jitter.
+code,
+kbd,
+.u-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+::selection {
+  background: var(--accent-coral);
+  color: var(--ink-on-accent);
+}
+
+// WCAG AA keyboard focus.
+:focus-visible {
+  outline: 2px solid var(--accent-coral);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

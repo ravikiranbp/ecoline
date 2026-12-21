@@ -1,0 +1,187 @@
+// Reusable UI primitives. Opt-in classes: existing components keep working unchanged.
+
+// Buttons ------------------------------------------------------------------------------------------
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 2.5rem;
+  padding-block: 0.55rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: var(--highlight-inset);
+  transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
+
+  &:hover { border-color: var(--accent-coral); }
+  &:active { transform: translateY(1px) scale(0.99); }
+  &:disabled,
+  &[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; transform: none; }
+}
+
+.btn--primary {
+  border-color: var(--accent-coral);
+  background: var(--accent-coral);
+  color: var(--ink-on-accent);
+
+  &:hover { background: var(--accent-coral-hover); color: var(--ink-on-accent); }
+}
+
+.btn--ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+
+  &:hover { color: var(--text-primary); background: var(--accent-coral-subtle); }
+}
+
+// Badges -------------------------------------------------------------------------------------------
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-block: 0.15rem;
+  padding-inline: 0.55rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge--coral { color: var(--accent-coral); background: var(--accent-coral-subtle); border-color: var(--accent-coral-glow); }
+.badge--ok { color: var(--status-ok); background: var(--status-ok-subtle); }
+.badge--warn { color: var(--status-warn); background: var(--status-warn-subtle); }
+.badge--danger { color: var(--status-danger); background: var(--status-danger-subtle); }
+
+// Live stock telemetry beacon: <span class="beacon beacon--ok"></span> In stock --------------------
+.beacon {
+  position: relative;
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  color: var(--status-ok);
+  vertical-align: middle;
+  flex: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+  }
+}
+
+.beacon--ok::after { animation: beacon-pulse 2.8s var(--ease-out) infinite; }
+.beacon--warn { color: var(--status-warn); }
+.beacon--warn::after { animation: beacon-pulse 1.4s var(--ease-out) infinite; }
+.beacon--danger {
+  color: var(--status-danger);
+  background: transparent;
+  border: 1px dashed currentColor;
+}
+
+@keyframes beacon-pulse {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(3); opacity: 0; }
+}
+
+// Product image pedestal: frames white-background supplier photos on a matte alabaster plinth --------
+.pedestal {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--pedestal);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.06);
+
+  img { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
+}
+
+.pedestal.is-transparent-cutout {
+  background: transparent;
+  box-shadow: none;
+
+  img { filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.45)); }
+}
+
+// Surfaces -----------------------------------------------------------------------------------------
+.surface {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--highlight-inset);
+}
+
+// Precision cut-corner tag.
+.chamfer {
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+
+// Spotlight border: driven by the appSpotlightBorder directive (--mx/--my in px). -----------------
+.spotlight {
+  position: relative;
+  isolation: isolate;
+  --mx: 50%;
+  --my: 50%;
+
+  // 1px coral hairline that lights up under the pointer.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    padding: 1px;
+    border-radius: inherit;
+    background: radial-gradient(220px circle at var(--mx) var(--my), var(--accent-coral), transparent 45%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+
+  // Soft specular sheen across the surface.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background: radial-gradient(320px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.05), var(--accent-coral-subtle) 30%, transparent 60%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+
+  &.is-lit::before,
+  &.is-lit::after { opacity: 1; }
+}
+
+// Screen-reader-only text.
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

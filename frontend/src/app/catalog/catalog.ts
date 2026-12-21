@@ -9,13 +9,14 @@ import { errorMessage } from '../admin/staff-api';
 import { CartApi } from '../cart/cart-api';
 import { CartStore } from '../cart/cart-store';
 import { CorporateApi } from '../corporate/corporate-api';
+import { SpotlightBorder } from '../shared/spotlight-border';
 import { CatalogApi, Category, CategoryInput, Channel, Product, ProductImage, ProductInput } from './catalog-api';
 
 interface CategoryNode extends Category { children: CategoryNode[] }
 
 @Component({
   selector: 'app-catalog',
-  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink],
+  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder],
   templateUrl: './catalog.html',
   styleUrl: './catalog.scss',
 })

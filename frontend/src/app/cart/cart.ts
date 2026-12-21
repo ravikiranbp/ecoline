@@ -76,7 +76,7 @@ import { CartStore } from './cart-store';
       }
     }
   `,
-  styles: [`article { background: white; border: 1px solid #d6deea; padding: 1rem; margin-block: 1rem; }
+  styles: [`article { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
     .whatsapp { display: inline-block; padding-block: .6rem; padding-inline: 1rem; background: #128c4a; color: #fff;
       border-radius: .4rem; text-decoration: none; }
     article input { max-inline-size: 7rem; margin-inline: .5rem; } button { margin-inline-end: .5rem; }

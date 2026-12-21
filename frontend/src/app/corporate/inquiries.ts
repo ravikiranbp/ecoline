@@ -25,7 +25,7 @@ import { CorporateApi, Inquiry } from './corporate-api';
       <button type="button" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
     }
   `,
-  styles: [`article { background: white; border: 1px solid #d6deea; padding: 1rem; margin-block: 1rem; }`],
+  styles: [`article { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }`],
 })
 export class Inquiries implements OnInit {
   private readonly api = inject(CorporateApi);

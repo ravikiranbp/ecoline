@@ -71,7 +71,7 @@
     @if (!loading() && products().length === 0) { <p>No products found.</p> }
     <div class="product-grid">
       @for (product of products(); track product.id) {
-        <article class="card">
+        <article class="card" appSpotlightBorder>
           <button type="button" class="product-image" (click)="selected.set(product)" [attr.aria-label]="'View ' + product.name">
             @if (visibleImage(product); as image) {
               <img [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="320" height="240" loading="lazy">

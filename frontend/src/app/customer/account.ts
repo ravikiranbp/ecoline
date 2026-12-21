@@ -52,7 +52,7 @@ import { CustomerApi, CustomerOrder, CustomerOrderSummary, CustomerProfile } fro
       </form>
     }
   `,
-  styles: [`section { border: 1px solid #d6deea; background: white; padding: 1rem; margin-block: 1rem; }
+  styles: [`section { border: 1px solid var(--border-hairline); background: var(--bg-surface); padding: 1rem; margin-block: 1rem; }
     form { display: grid; gap: .5rem; max-inline-size: 30rem; }`],
 })
 export class CustomerAccount implements OnInit {

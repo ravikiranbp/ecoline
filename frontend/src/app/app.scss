@@ -1,25 +1,51 @@
+// App shell: frosted sticky header (a floating layer, so backdrop blur is allowed), admin rail and page frame.
+
 .site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-header);
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1.25rem clamp(1rem, 4vw, 3rem);
-  border-block-end: 1px solid #dfe4ec;
-  background: #fff;
+  padding-block: 0.9rem;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  border-block-end: 1px solid var(--border-hairline);
+  background: rgba(25, 25, 27, 0.72);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+
+  // Laser-thin coral signal line under the header.
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: -1px;
+    block-size: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent-coral-glow) 30%, var(--accent-coral) 50%, var(--accent-coral-glow) 70%, transparent);
+    opacity: 0.6;
+    pointer-events: none;
+  }
 }
 
 .brand {
-  color: #122443;
-  font-size: 1.4rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.05em;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
   font-weight: 700;
+  letter-spacing: var(--tracking-display);
   text-decoration: none;
+
+  &:hover { color: var(--text-primary); }
 }
 
-.site-header span {
-  color: #53627a;
-}
+.site-header > span {
+  color: var(--text-muted);
+  font-size: 0.85rem;
 
-.admin-link {
-  color: #183b72;
+  @media (max-width: 720px) { display: none; }
 }
 
 .site-nav {
@@ -27,85 +53,121 @@
   align-items: center;
   gap: 1rem;
   margin-inline-start: auto;
+
+  > a {
+    color: var(--text-secondary);
+    text-decoration: none;
+
+    &:hover { color: var(--text-primary); }
+  }
 }
 
-.cart-button {
+.admin-link { color: var(--text-secondary); }
+
+.cart-button,
+.language-toggle {
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
-  padding-block: .4rem;
-  padding-inline: .8rem;
-  border: 1px solid #183b72;
-  border-radius: .4rem;
-  background: #fff;
-  color: #183b72;
+  gap: 0.45rem;
+  min-block-size: 2.25rem;
+  padding-block: 0.4rem;
+  padding-inline: 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
   cursor: pointer;
+  box-shadow: var(--highlight-inset);
+  transition: transform var(--duration-fast) var(--ease-out);
+
+  &:hover { border-color: var(--accent-coral); }
+  &:active { transform: scale(0.97); }
 }
 
-.badge {
-  min-inline-size: 1.4rem;
-  padding-inline: .3rem;
-  border-radius: 1rem;
-  background: #183b72;
-  color: #fff;
-  font-size: .8rem;
+.language-toggle { color: var(--text-secondary); }
+
+// Cart count chip (scoped to the shell; the global .badge primitive is separate).
+.cart-button .badge {
+  min-inline-size: 1.35rem;
+  padding-inline: 0.35rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-coral);
+  color: var(--ink-on-accent);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   text-align: center;
+  text-transform: none;
 }
 
 .admin-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: .25rem 1rem;
-  padding-block: .6rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
   padding-inline: clamp(1rem, 4vw, 3rem);
-  background: #122443;
+  border-block-end: 1px solid var(--border-hairline);
+  background: var(--bg-void);
 
   a {
-    color: #dbe5f5;
+    position: relative;
+    padding-block: 0.4rem;
+    padding-inline: 0.75rem;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-size: 0.9rem;
     text-decoration: none;
-    padding-block: .2rem;
-    border-block-end: 2px solid transparent;
+
+    &:hover { color: var(--text-primary); background: var(--bg-surface); }
   }
 
   a.active {
-    color: #fff;
-    border-block-end-color: #fff;
+    color: var(--accent-coral);
+    background: var(--accent-coral-subtle);
   }
 
   .sign-out {
     margin-inline-start: auto;
-    background: none;
-    border: 1px solid #dbe5f5;
-    border-radius: .3rem;
-    color: #dbe5f5;
+    padding-block: 0.35rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
     cursor: pointer;
+
+    &:hover { color: var(--text-primary); border-color: var(--accent-coral); }
   }
 }
 
 main {
-  max-width: 72rem;
+  max-inline-size: 80rem;
   margin-inline: auto;
-  padding: 3rem clamp(1rem, 4vw, 3rem);
+  padding-block: 2.5rem 4rem;
+  padding-inline: clamp(1rem, 4vw, 3rem);
 }
-.language-toggle {
-  padding-block: .4rem;
-  padding-inline: .8rem;
-  border: 1px solid #c9d3e3;
-  border-radius: .4rem;
-  background: #f1f5fb;
-  color: #183b72;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 
 .translation-notice {
-  padding: .75rem 1rem;
+  padding-block: 0.75rem;
+  padding-inline: 1rem;
   margin-block-end: 1rem;
-  border: 1px solid #f2d98c;
-  border-radius: .4rem;
-  background: #fff8e1;
+  border: 1px solid var(--status-warn-subtle);
+  border-radius: var(--radius-md);
+  background: var(--status-warn-subtle);
+  color: var(--text-primary);
 
-  button { margin-inline-end: .75rem; }
+  button {
+    margin-inline-end: 0.75rem;
+    padding-block: 0.35rem;
+    padding-inline: 0.75rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent-coral);
+    color: var(--ink-on-accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
 }
-

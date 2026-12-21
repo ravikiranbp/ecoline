@@ -46,16 +46,16 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
     }
   `,
   styles: [`
-    section { background: #fff; border: 1px solid #d6deea; padding: 1rem; margin-block: 1rem; }
+    section { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
     .feed { list-style: none; padding-inline-start: 0; }
     .feed li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 1rem; padding-block: .5rem;
-      border-block-end: 1px solid #eef1f6; transition: background-color 1s; }
-    .feed li.fresh { background: #fff7d6; }
-    .status { font-size: .85rem; padding-inline: .5rem; border-radius: 1rem; background: #eef1f6; }
-    .status[data-status="AWAITING_PAYMENT_LINK"] { background: #fde68a; }
-    .status[data-status="ORDER_CONFIRMED"] { background: #bbf7d0; }
-    .status[data-status="CANCELLED"] { background: #fecaca; }
-    .hint { color: #53627a; font-size: .9rem; }
+      border-block-end: 1px solid var(--border-hairline); transition: background-color 1s; }
+    .feed li.fresh { background: var(--accent-coral-subtle); }
+    .status { font-size: .85rem; padding-inline: .5rem; border-radius: 1rem; background: var(--border-hairline); }
+    .status[data-status="AWAITING_PAYMENT_LINK"] { background: var(--status-warn-subtle); color: var(--status-warn); }
+    .status[data-status="ORDER_CONFIRMED"] { background: var(--status-ok-subtle); color: var(--status-ok); }
+    .status[data-status="CANCELLED"] { background: var(--status-danger-subtle); color: var(--status-danger); }
+    .hint { color: var(--text-secondary); font-size: .9rem; }
   `],
 })
 export class Dashboard implements OnInit {

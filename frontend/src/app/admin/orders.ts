@@ -88,7 +88,7 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
       </section>
     }
   `,
-  styles: [`article, section { background: white; border: 1px solid #d6deea; padding: 1rem; margin-block: 1rem; }
+  styles: [`article, section { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
     article { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
     button, input, select { margin-inline-end: .5rem; } form { margin-block: 1rem; }`],
 })

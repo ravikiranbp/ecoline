@@ -53,7 +53,7 @@ interface StockPage { items: StockItem[]; nextCursor: string | null }
       <button type="button" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
     }
   `,
-  styles: [`article { background: white; border: 1px solid #d6deea; padding: 1rem; margin-block: 1rem; }
+  styles: [`article { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
     label { display: block; margin-block: .5rem; } input, button { margin-inline: .5rem; }
     .stepper { display: flex; align-items: center; } .stepper button { min-inline-size: 2rem; }`],
 })

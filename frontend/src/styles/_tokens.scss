@@ -1,0 +1,63 @@
+// Design tokens: "Smoked-Glass Hardware Atelier", derived from the EuroLINE SOLUTION logo.
+// Components reference these custom properties only; never hard-code colours in component styles.
+
+:root {
+  color-scheme: dark;
+
+  // Surfaces
+  --bg-void: #111113;
+  --bg-canvas: #19191b;
+  --bg-surface: #212125;
+  --bg-surface-elevated: #29292e;
+  --pedestal: #efeff2;
+
+  // Brand signal
+  --accent-coral: #ff6b7b;
+  --accent-coral-hover: #ff8593;
+  --accent-coral-glow: rgba(255, 107, 123, 0.2);
+  --accent-coral-subtle: rgba(255, 107, 123, 0.1);
+  // WCAG AA: text on solid coral is always dark carbon ink, never white.
+  --ink-on-accent: #111113;
+
+  // Text
+  --text-primary: #f2f3f5;
+  --text-secondary: #a1a5ae;
+  --text-muted: #6e737d;
+
+  // Lines
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  // Status
+  --status-ok: #34d399;
+  --status-warn: #fbbf24;
+  --status-danger: #fb7185;
+  --status-ok-subtle: rgba(52, 211, 153, 0.12);
+  --status-warn-subtle: rgba(251, 191, 36, 0.12);
+  --status-danger-subtle: rgba(251, 113, 133, 0.12);
+
+  // Typography
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Segoe UI', 'SF Arabic', 'Geeza Pro', 'Noto Sans Arabic', Tahoma, sans-serif;
+  --tracking-display: -0.025em;
+
+  // Shape and depth
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --shadow-float: 0 24px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-hairline);
+
+  // Motion: only transform and opacity are animated.
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 140ms;
+  --duration-base: 240ms;
+
+  // Layers
+  --z-header: 30;
+  --z-overlay: 40;
+  --z-drawer: 41;
+}

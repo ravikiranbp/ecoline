@@ -35,7 +35,7 @@ import { errorMessage } from './staff-api';
     }
   `,
   styles: [`
-    section, .error { border: 1px solid #d6deea; background: #fff; padding: 1rem; margin-block-end: 1rem; }
+    section, .error { border: 1px solid var(--border-hairline); background: var(--bg-surface); padding: 1rem; margin-block-end: 1rem; }
     h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
     ul { margin-block: 0; padding-inline-start: 1.5rem; }
     li { margin-block: .4rem; }
