@@ -176,6 +176,40 @@
   &.is-lit::after { opacity: 1; }
 }
 
+// Alerts and labels --------------------------------------------------------------------------------
+.alert {
+  padding-block: 0.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.alert--danger { border-color: var(--status-danger-subtle); background: var(--status-danger-subtle); color: var(--status-danger); }
+.alert--warn { border-color: var(--status-warn-subtle); background: var(--status-warn-subtle); color: var(--status-warn); }
+.alert--ok { border-color: var(--status-ok-subtle); background: var(--status-ok-subtle); color: var(--status-ok); }
+
+.eyebrow { margin: 0 0 0.5rem; color: var(--accent-coral); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+
+// Order / workflow status pill: <span class="status" data-status="ORDER_CONFIRMED">.
+.status {
+  display: inline-block;
+  padding-block: 0.15rem;
+  padding-inline: 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--border-hairline);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+
+  &[data-status='AWAITING_PAYMENT_LINK'], &[data-status='PENDING'], &[data-status='RETRY'], &[data-status='DRIFT'] { background: var(--status-warn-subtle); color: var(--status-warn); }
+  &[data-status='PAYMENT_LINK_SENT'], &[data-status='PROCESSING'] { background: var(--accent-coral-subtle); color: var(--accent-coral); }
+  &[data-status='ORDER_CONFIRMED'], &[data-status='SENT'], &[data-status='SUCCEEDED'], &[data-status='MATCH'], &[data-status='ENABLED'] { background: var(--status-ok-subtle); color: var(--status-ok); }
+  &[data-status='CANCELLED'], &[data-status='DEAD_LETTER'], &[data-status='FAILED'], &[data-status='DISABLED'] { background: var(--status-danger-subtle); color: var(--status-danger); }
+}
+
 // Screen-reader-only text.
 .sr-only {
   position: absolute;

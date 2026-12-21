@@ -8,9 +8,10 @@ import { CartDrawer } from './cart/cart-drawer';
 import { CartStore } from './cart/cart-store';
 import { StaffSession } from './core/staff-session';
 import { PageTranslator } from './core/i18n/page-translator';
+import { ToastHost } from './core/toast';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer, ToastHost],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',

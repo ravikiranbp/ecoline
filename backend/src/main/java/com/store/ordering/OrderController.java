@@ -102,6 +102,11 @@ class OrderController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.list(after, authentication));
     }
 
+    @GetMapping("/api/admin/orders/stats")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ASSOCIATE')")
+    ResponseEntity<OrderService.Stats> stats(Authentication authentication) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.stats(authentication));
+    }
     @GetMapping("/api/admin/orders/recent")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ASSOCIATE')")
     ResponseEntity<java.util.List<OrderService.Summary>> recent(Authentication authentication) {

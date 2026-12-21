@@ -9,9 +9,11 @@ import { errorMessage } from './staff-api';
 @Component({
   imports: [DatePipe, FormsModule, RouterLink],
   template: `
+    <p class="eyebrow">WhatsApp</p>
     <h1>Notification queue</h1>
     <p>WhatsApp delivery is not enabled. Queued notifications have not been sent automatically.</p>
     <p>Cancelling a notification does not cancel the order or confirm that a message was received.</p>
+    <div class="toolbar">
     <label for="notification-status">Status</label>
     <select id="notification-status" [(ngModel)]="status" [disabled]="loading()" (ngModelChange)="load()">
       <option value="">All statuses</option>
@@ -23,14 +25,15 @@ import { errorMessage } from './staff-api';
       <option value="UNCERTAIN">Uncertain</option>
       <option value="CANCELLED">Cancelled</option>
     </select>
-    <button type="button" [disabled]="loading()" (click)="load()">Refresh</button>
-    @if (error()) { <p role="alert">{{ error() }}</p> }
+    <button type="button" class="btn btn--ghost" [disabled]="loading()" (click)="load()">Refresh</button>
+    </div>
+    @if (error()) { <p class="alert alert--danger" role="alert">{{ error() }}</p> }
     @if (loading()) { <p role="status">Loading...</p> }
     @if (!loading() && !items().length && !error()) { <p>No notifications found.</p> }
     @for (item of items(); track item.id) {
       <article>
-        <strong>{{ item.orderNumber }}</strong> · {{ item.recipientKind }} · {{ item.eventType }}
-        <p>{{ item.status }} · Attempts: {{ item.attempts }}</p>
+        <strong class="u-mono">{{ item.orderNumber }}</strong> · {{ item.recipientKind }} · {{ item.eventType }}
+        <p><span class="status" [attr.data-status]="item.status">{{ item.status }}</span> · Attempts: {{ item.attempts }}</p>
         <p>Queued: {{ item.createdAt | date:'medium' }}</p>
         @if (item.nextRetryAt) { <p>Next retry: {{ item.nextRetryAt | date:'medium' }}</p> }
         <a routerLink="/admin/orders" [queryParams]="{ open: item.orderId }">View order</a>
@@ -39,7 +42,7 @@ import { errorMessage } from './staff-api';
             <label [for]="'reason-' + item.id">Reason for cancelling this notification</label>
             <input [id]="'reason-' + item.id" name="reason" [(ngModel)]="reasons[item.id]"
                    required maxlength="300">
-            <button type="submit" [disabled]="loading() || cancelForm.invalid || !reasons[item.id]?.trim()">
+            <button type="submit" class="btn" [disabled]="loading() || cancelForm.invalid || !reasons[item.id]?.trim()">
               Cancel notification
             </button>
           </form>
@@ -47,11 +50,19 @@ import { errorMessage } from './staff-api';
       </article>
     }
     @if (cursor()) {
-      <button type="button" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
+      <button type="button" class="btn" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
     }
   `,
-  styles: [`article { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
-    select, button { margin-inline: .5rem; }`],
+  styles: [`article { padding: 1rem 1.1rem; margin-block: .85rem; border: 1px solid var(--border-hairline); border-radius: .75rem;
+      background: var(--bg-surface); box-shadow: var(--highlight-inset); transition: var(--transition-interactive); }
+    article:hover { border-color: var(--border-strong); }
+    article p { margin-block: .3rem; color: var(--text-secondary); }
+    article a { color: var(--accent-coral); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 1rem; }
+    select, input { min-block-size: 2.5rem; padding-inline: .75rem; border: 1px solid var(--border-strong); border-radius: .35rem;
+      background: var(--bg-base, var(--bg-surface)); color: var(--text-primary); font: inherit; }
+    form { display: grid; gap: .4rem; max-inline-size: 32rem; margin-block-start: .75rem; }
+    label { color: var(--text-secondary); font-size: .85rem; }`],
 })
 export class Notifications implements OnInit {
   private readonly api = inject(NotificationsApi);

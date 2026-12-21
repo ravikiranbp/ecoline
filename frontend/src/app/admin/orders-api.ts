@@ -18,6 +18,10 @@ export interface Order extends OrderSummary {
   items: OrderItem[];
   customerWhatsappUrl: string | null;
 }
+export interface OrderStats {
+  awaitingPaymentLink: number; paymentLinkSent: number; confirmed: number; cancelled: number;
+  confirmedToday: number; revenueToday: string;
+}
 export interface OrderPage { items: OrderSummary[]; nextCursor: string | null }
 export interface OrderCapabilities { role: string; canAssignAndCancel: boolean; canConfirm: boolean }
 export interface Assignee { id: string; displayName: string }
@@ -56,6 +60,9 @@ export class OrdersApi {
   }
   recent(): Promise<OrderSummary[]> {
     return firstValueFrom(this.http.get<OrderSummary[]>('/api/admin/orders/recent'));
+  }
+  stats(): Promise<OrderStats> {
+    return firstValueFrom(this.http.get<OrderStats>('/api/admin/orders/stats'));
   }
   detail(id: string): Promise<Order> {
     return firstValueFrom(this.http.get<Order>(`/api/admin/orders/${encodeURIComponent(id)}`));

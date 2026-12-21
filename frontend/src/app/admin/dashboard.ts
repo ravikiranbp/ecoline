@@ -3,7 +3,8 @@ import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { StaffSession } from '../core/staff-session';
 import { ManagerSyncApi } from './manager-sync-api';
-import { OrderSummary, OrdersApi, listenToOrderStream } from './orders-api';
+import { ToastService } from '../core/toast';
+import { OrderStats, OrderSummary, OrdersApi, listenToOrderStream } from './orders-api';
 import { errorMessage } from './staff-api';
 
 interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
@@ -12,64 +13,143 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
   selector: 'app-dashboard',
   imports: [DatePipe, RouterLink],
   template: `
-    <h1>Dashboard</h1>
-    @if (session.current(); as staff) {
-      <p>Signed in as {{ staff.displayName }} ({{ staff.roles.join(', ') }}).</p>
-    }
-    @if (denied()) { <p role="alert">You do not have access to {{ denied() }}.</p> }
-    @if (error()) { <p role="alert">{{ error() }}</p> }
-
-    <section aria-labelledby="feed-heading">
-      <h2 id="feed-heading">Live order feed</h2>
-      <p class="hint">{{ liveStatus() || 'Updates automatically when orders are created or change.' }}</p>
-      @if (!orders().length) { <p>No orders yet.</p> }
-      <ul class="feed">
-        @for (order of orders(); track order.id) {
-          <li [class.fresh]="fresh().has(order.id)">
-            <a routerLink="/admin/orders" [queryParams]="{ open: order.id }">{{ order.orderNumber }}</a>
-            <span class="status" [attr.data-status]="order.status">{{ label(order.status) }}</span>
-            <span>KWD {{ order.total }}</span>
-            <time [attr.datetime]="order.createdAt">{{ order.createdAt | date:'short' }}</time>
-          </li>
+    <header class="head">
+      <div>
+        <p class="eyebrow">Operations</p>
+        <h1>Dashboard</h1>
+        @if (session.current(); as staff) {
+          <p class="hint">Signed in as {{ staff.displayName }} ({{ staff.roles.join(', ') }}).</p>
         }
-      </ul>
-      <a routerLink="/admin/orders">All orders</a>
-    </section>
+      </div>
+      <span class="live" [class.off]="!!liveStatus()"><span class="dot" aria-hidden="true"></span>
+        {{ liveStatus() || 'Live' }}</span>
+    </header>
+    @if (denied()) { <p class="alert alert--warn" role="alert">You do not have access to {{ denied() }}.</p> }
+    @if (error()) { <p class="alert alert--danger" role="alert">{{ error() }}</p> }
 
-    @if (sync(); as summary) {
-      <section aria-labelledby="sync-heading">
-        <h2 id="sync-heading">Manager.io sync</h2>
-        <p>{{ summary.enabled ? 'Enabled' : 'Disabled' }} · Failed invoices: {{ summary.deadLetters }}
-          · Stock differences: {{ summary.drift }}</p>
-        <a routerLink="/admin/manager-sync">Open sync monitor</a>
+    <div class="bento">
+      @if (stats(); as s) {
+        <section class="kpi kpi--hero" aria-label="Revenue today">
+          <span class="kpi-label">Revenue today</span>
+          <strong class="kpi-value u-mono" translate="no">KWD {{ s.revenueToday }}</strong>
+          <span class="kpi-sub">{{ s.confirmedToday }} confirmed today</span>
+        </section>
+        <a class="kpi" routerLink="/admin/orders" data-tone="warn">
+          <span class="kpi-label">Awaiting payment link</span>
+          <strong class="kpi-value u-mono">{{ s.awaitingPaymentLink }}</strong>
+        </a>
+        <a class="kpi" routerLink="/admin/orders" data-tone="info">
+          <span class="kpi-label">Payment link sent</span>
+          <strong class="kpi-value u-mono">{{ s.paymentLinkSent }}</strong>
+        </a>
+        <a class="kpi" routerLink="/admin/orders" data-tone="ok">
+          <span class="kpi-label">Confirmed</span>
+          <strong class="kpi-value u-mono">{{ s.confirmed }}</strong>
+        </a>
+        <a class="kpi" routerLink="/admin/orders" data-tone="danger">
+          <span class="kpi-label">Cancelled</span>
+          <strong class="kpi-value u-mono">{{ s.cancelled }}</strong>
+        </a>
+      }
+
+      <section class="panel feed-panel" aria-labelledby="feed-heading">
+        <div class="panel-head">
+          <h2 id="feed-heading">Live order feed</h2>
+          <a routerLink="/admin/orders">All orders</a>
+        </div>
+        @if (!orders().length) { <p class="hint">No orders yet.</p> }
+        <ul class="feed">
+          @for (order of orders(); track order.id) {
+            <li [class.fresh]="fresh().has(order.id)" animate.enter="fx-rise-in">
+              <a class="u-mono" routerLink="/admin/orders" [queryParams]="{ open: order.id }">{{ order.orderNumber }}</a>
+              <span class="status" [attr.data-status]="order.status">{{ order.status }}</span>
+              <span class="u-mono amount" translate="no">KWD {{ order.total }}</span>
+              <time [attr.datetime]="order.createdAt">{{ order.createdAt | date:'short' }}</time>
+            </li>
+          }
+        </ul>
       </section>
-    }
+
+      @if (sync(); as summary) {
+        <section class="panel" aria-labelledby="sync-heading">
+          <div class="panel-head">
+            <h2 id="sync-heading">Manager.io sync</h2>
+            <span class="pill" [class.pill--ok]="summary.enabled">{{ summary.enabled ? 'Enabled' : 'Disabled' }}</span>
+          </div>
+          <dl class="sync-stats">
+            <div><dt>Failed invoices</dt><dd class="u-mono">{{ summary.deadLetters }}</dd></div>
+            <div><dt>Stock differences</dt><dd class="u-mono">{{ summary.drift }}</dd></div>
+          </dl>
+          <a routerLink="/admin/manager-sync">Open sync monitor</a>
+        </section>
+      }
+    </div>
   `,
   styles: [`
-    section { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
-    .feed { list-style: none; padding-inline-start: 0; }
-    .feed li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 1rem; padding-block: .5rem;
-      border-block-end: 1px solid var(--border-hairline); transition: background-color 1s; }
+    .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-block-end: 1.25rem; }
+    .head h1 { margin: 0; }
+    .hint { color: var(--text-secondary); font-size: .9rem; margin: .25rem 0 0; }
+    .live { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; color: var(--status-ok);
+      padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--border-hairline); }
+    .live.off { color: var(--status-warn); }
+    .live .dot { inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: currentColor;
+      animation: live-pulse 2s var(--ease-out) infinite; }
+    @keyframes live-pulse { 50% { opacity: .35; } }
+    .bento { display: grid; gap: 1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi { display: grid; gap: .35rem; align-content: start; padding: 1rem 1.1rem; border-radius: .75rem; text-decoration: none;
+      color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-hairline);
+      border-block-start: 2px solid var(--kpi-tone, var(--border-hairline)); transition: var(--transition-interactive); }
+    a.kpi:hover { transform: translateY(calc(-2px * var(--motion))); border-color: var(--kpi-tone); }
+    .kpi[data-tone="warn"] { --kpi-tone: var(--status-warn); }
+    .kpi[data-tone="info"] { --kpi-tone: var(--accent-coral); }
+    .kpi[data-tone="ok"] { --kpi-tone: var(--status-ok); }
+    .kpi[data-tone="danger"] { --kpi-tone: var(--status-danger); }
+    .kpi--hero { grid-column: 1 / -1; --kpi-tone: var(--accent-coral);
+      background: linear-gradient(135deg, var(--accent-coral-subtle), var(--bg-surface) 60%); }
+    .kpi-label { color: var(--text-secondary); font-size: .8rem; letter-spacing: .04em; }
+    .kpi-value { font-size: 1.9rem; line-height: 1.1; }
+    .kpi--hero .kpi-value { font-size: clamp(2rem, 4vw, 2.75rem); }
+    .kpi-sub { color: var(--text-secondary); font-size: .85rem; }
+    .panel { grid-column: span 2; padding: 1rem 1.1rem; border-radius: .75rem; background: var(--bg-surface);
+      border: 1px solid var(--border-hairline); }
+    .feed-panel { grid-column: span 2; }
+    .panel:only-child, .feed-panel:last-child { grid-column: 1 / -1; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .panel-head h2 { margin: 0; font-size: 1rem; }
+    .panel a { color: var(--accent-coral); }
+    .feed { list-style: none; padding-inline-start: 0; margin-block: .75rem 0; }
+    .feed li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 1rem; align-items: center; padding: .55rem .5rem;
+      border-block-end: 1px solid var(--border-hairline); border-radius: .4rem;
+      transition: background-color var(--duration-slow) var(--ease-out); }
+    .feed li:hover { background: rgb(255 255 255 / 3%); }
     .feed li.fresh { background: var(--accent-coral-subtle); }
-    .status { font-size: .85rem; padding-inline: .5rem; border-radius: 1rem; background: var(--border-hairline); }
-    .status[data-status="AWAITING_PAYMENT_LINK"] { background: var(--status-warn-subtle); color: var(--status-warn); }
-    .status[data-status="ORDER_CONFIRMED"] { background: var(--status-ok-subtle); color: var(--status-ok); }
-    .status[data-status="CANCELLED"] { background: var(--status-danger-subtle); color: var(--status-danger); }
-    .hint { color: var(--text-secondary); font-size: .9rem; }
+    .feed time { color: var(--text-secondary); font-size: .85rem; }
+    .pill { font-size: .78rem; padding: .15rem .6rem; border-radius: 1rem; background: var(--status-danger-subtle); color: var(--status-danger); }
+    .pill--ok { background: var(--status-ok-subtle); color: var(--status-ok); }
+    .sync-stats { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-block: 1rem; }
+    .sync-stats dt { color: var(--text-secondary); font-size: .8rem; }
+    .sync-stats dd { margin: 0; font-size: 1.5rem; }
+    @media (max-width: 900px) {
+      .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .panel, .feed-panel { grid-column: 1 / -1; }
+      .feed li { grid-template-columns: 1fr auto; }
+    }
   `],
-})
-export class Dashboard implements OnInit {
+})export class Dashboard implements OnInit {
   readonly session = inject(StaffSession);
   private readonly ordersApi = inject(OrdersApi);
   private readonly managerApi = inject(ManagerSyncApi);
   private readonly destroyRef = inject(DestroyRef);
   readonly denied = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('denied') ?? '');
+  private readonly toasts = inject(ToastService);
   readonly orders = signal<OrderSummary[]>([]);
+  readonly stats = signal<OrderStats | null>(null);
   readonly fresh = signal<Set<string>>(new Set());
   readonly sync = signal<SyncSummary | null>(null);
   readonly liveStatus = signal('');
   readonly error = signal('');
   private known = new Map<string, string>();
+  private loaded = false;
 
   async ngOnInit(): Promise<void> {
     await this.loadOrders();
@@ -77,16 +157,20 @@ export class Dashboard implements OnInit {
     if (this.session.hasAny(['ADMIN'])) await this.loadSync();
   }
 
-  label(status: OrderSummary['status']): string {
-    return status.replaceAll('_', ' ').toLowerCase();
-  }
-
   private async loadOrders(): Promise<void> {
     try {
-      const items = await this.ordersApi.recent();
+      const [items, stats] = await Promise.all([this.ordersApi.recent(), this.ordersApi.stats().catch(() => null)]);
+      if (stats) this.stats.set(stats);
+      if (this.loaded) {
+        for (const order of items.filter(item => !this.known.has(item.id))) {
+          this.toasts.show({ title: 'New order ' + order.orderNumber, body: 'KWD ' + order.total,
+            link: '/admin/orders', queryParams: { open: order.id } });
+        }
+      }
       const changed = new Set(items.filter(order => this.known.size && this.known.get(order.id) !== order.status)
         .map(order => order.id));
       this.known = new Map(items.map(order => [order.id, order.status]));
+      this.loaded = true;
       this.orders.set(items);
       this.fresh.set(changed);
       this.error.set('');

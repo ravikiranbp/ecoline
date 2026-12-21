@@ -39,6 +39,8 @@ class OrderService {
                  String cancellationReason, List<Item> items, String customerWhatsappUrl) {}
     record Summary(UUID id, String orderNumber, Status status, UUID assignedUserId, String total, Instant createdAt) {}
     record Page(List<Summary> items, UUID nextCursor) {}
+    record Stats(long awaitingPaymentLink, long paymentLinkSent, long confirmed, long cancelled,
+                 long confirmedToday, String revenueToday) {}
     record Assignee(UUID id, String displayName) {}
     record Capabilities(String role, boolean canAssignAndCancel, boolean canConfirm) {}
     record Reminder(UUID orderId, String orderNumber, Status status, Instant reminderAt, Instant reservationExpiresAt) {}
@@ -178,6 +180,28 @@ class OrderService {
                 rs.getBigDecimal(5).toPlainString(), rs.getTimestamp(6).toInstant()),
                 actor.role(), actor.id());
     }
+
+    /** Order counts by status plus today's confirmed revenue (Asia/Kuwait day), using the same visibility as list(). */
+    @Transactional(readOnly = true)
+    Stats stats(Authentication authentication) {
+        var actor = identities.actor(authentication);
+        return jdbc.queryForObject("""
+                select count(*) filter (where order_status = 'AWAITING_PAYMENT_LINK'),
+                       count(*) filter (where order_status = 'PAYMENT_LINK_SENT'),
+                       count(*) filter (where order_status = 'ORDER_CONFIRMED'),
+                       count(*) filter (where order_status = 'CANCELLED'),
+                       count(*) filter (where order_status = 'ORDER_CONFIRMED' and confirmed_at >= %s),
+                       coalesce(sum(total) filter (where order_status = 'ORDER_CONFIRMED' and confirmed_at >= %s), 0)
+                from orders
+                where (? <> 'ASSOCIATE' or assigned_user_id = ? or
+                      (assigned_user_id is null and order_status in ('AWAITING_PAYMENT_LINK', 'PAYMENT_LINK_SENT')))
+                """.formatted(KUWAIT_TODAY, KUWAIT_TODAY), (rs, row) -> new Stats(rs.getLong(1), rs.getLong(2),
+                rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getBigDecimal(6).setScale(3).toPlainString()),
+                actor.role(), actor.id());
+    }
+
+    private static final String KUWAIT_TODAY =
+            "(date_trunc('day', now() at time zone 'Asia/Kuwait') at time zone 'Asia/Kuwait')";
 
     @Transactional(readOnly = true)
     Page list(UUID after, Authentication authentication) {

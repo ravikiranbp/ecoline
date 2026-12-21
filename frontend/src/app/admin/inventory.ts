@@ -16,48 +16,70 @@ interface StockPage { items: StockItem[]; nextCursor: string | null }
   selector: 'app-inventory',
   imports: [FormsModule],
   template: `
-    <h1>Inventory</h1>
-    <p>Adjust stock using a positive or negative delta and a reason. Reserved stock cannot be removed.</p>
-    @if (error()) { <p role="alert">{{ error() }}</p> }
-    @if (notice()) { <p role="status">{{ notice() }}</p> }
-    @if (loading()) { <p role="status">Loading...</p> }
-    @for (item of items(); track item.productId) {
-      <article>
-        <h2>{{ item.name }} @if (!item.active) { (inactive) }</h2>
-        <p>SKU {{ item.sku }} | On hand: {{ item.onHand }} | Reserved: {{ item.reserved }} | Available: {{ item.available }}</p>
-        @if (editing() === item.productId) {
-          <form #adjustment="ngForm" (ngSubmit)="adjust(item.productId)">
-            <span class="stepper">
-              <button type="button" (click)="step(-1)" aria-label="Decrease adjustment">−</button>
-              <label>Change in quantity
-                <input name="delta" type="number" step="1" [(ngModel)]="delta" required>
-              </label>
-              <button type="button" (click)="step(1)" aria-label="Increase adjustment">+</button>
-            </span>
-            @if (delta) {
-              <p>New on hand: {{ item.onHand + delta }}
-                @if (item.onHand + delta < item.reserved) { (below reserved {{ item.reserved }}: will be rejected) }</p>
+    <header class="head">
+      <p class="eyebrow">Stock</p>
+      <h1>Inventory</h1>
+      <p class="hint">Adjust stock using a positive or negative delta and a reason. Reserved stock cannot be removed.</p>
+    </header>
+    @if (error()) { <p class="alert alert--danger" role="alert" animate.enter="fx-rise-in">{{ error() }}</p> }
+    @if (notice()) { <p class="alert alert--ok" role="status" animate.enter="fx-rise-in">{{ notice() }}</p> }
+    @if (loading()) { <p class="muted" role="status">Loading...</p> }
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Product</th><th scope="col" class="num">On hand</th><th scope="col" class="num">Reserved</th>
+          <th scope="col" class="num">Available</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          @for (item of items(); track item.productId) {
+            <tr [class.flash]="flashed() === item.productId" [class.inactive]="!item.active">
+              <td>
+                <strong data-mt>{{ item.name }}</strong> @if (!item.active) { <span class="status">(inactive)</span> }
+                <div class="muted u-mono">SKU {{ item.sku }}</div>
+                <div class="avail-bar" aria-hidden="true">
+                  <span class="reserved" [style.inline-size.%]="share(item.reserved, item.onHand)"></span>
+                  <span class="available" [style.inline-size.%]="share(item.available, item.onHand)"></span>
+                </div>
+              </td>
+              <td class="num u-mono">{{ item.onHand }}</td>
+              <td class="num u-mono">{{ item.reserved }}</td>
+              <td class="num u-mono" [class.low]="item.available <= 2">{{ item.available }}</td>
+              <td class="end">
+                @if (editing() !== item.productId) {
+                  <button type="button" class="btn btn--ghost" (click)="start(item.productId)">Adjust</button>
+                }
+              </td>
+            </tr>
+            @if (editing() === item.productId) {
+              <tr class="editor"><td colspan="5">
+                <form #adjustment="ngForm" (ngSubmit)="adjust(item.productId)" animate.enter="fx-rise-in">
+                  <span class="stepper">
+                    <button type="button" class="btn" (click)="step(-1)" aria-label="Decrease adjustment">−</button>
+                    <label>Change in quantity
+                      <input class="u-mono" name="delta" type="number" step="1" [(ngModel)]="delta" required>
+                    </label>
+                    <button type="button" class="btn" (click)="step(1)" aria-label="Increase adjustment">+</button>
+                  </span>
+                  <label class="grow">Reason
+                    <input name="reason" [(ngModel)]="reason" maxlength="1000" required>
+                  </label>
+                  <button type="submit" class="btn btn--primary" [disabled]="adjustment.invalid || loading()">Apply adjustment</button>
+                  <button type="button" class="btn btn--ghost" (click)="editing.set(null)" [disabled]="loading()">Cancel</button>
+                  @if (delta) {
+                    <p class="preview" [class.bad]="item.onHand + delta < item.reserved">New on hand: <span class="u-mono">{{ item.onHand + delta }}</span>
+                      @if (item.onHand + delta < item.reserved) { (below reserved {{ item.reserved }}: will be rejected) }</p>
+                  }
+                </form>
+              </td></tr>
             }
-            <label>Reason
-              <input name="reason" [(ngModel)]="reason" maxlength="1000" required>
-            </label>
-            <button type="submit" [disabled]="adjustment.invalid || loading()">Apply adjustment</button>
-            <button type="button" (click)="editing.set(null)" [disabled]="loading()">Cancel</button>
-          </form>
-        } @else {
-          <button type="button" (click)="start(item.productId)">Adjust</button>
-        }
-      </article>
-    }
+          }
+        </tbody>
+      </table>
+    </div>
     @if (cursor()) {
-      <button type="button" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
+      <button type="button" class="btn more" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
     }
   `,
-  styles: [`article { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
-    label { display: block; margin-block: .5rem; } input, button { margin-inline: .5rem; }
-    .stepper { display: flex; align-items: center; } .stepper button { min-inline-size: 2rem; }`],
-})
-export class Inventory implements OnInit {
+  styleUrl: './admin-table.scss',
+})export class Inventory implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly csrf = inject(Csrf);
   private readonly router = inject(Router);
@@ -67,10 +89,15 @@ export class Inventory implements OnInit {
   readonly notice = signal('');
   readonly loading = signal(false);
   readonly editing = signal<string | null>(null);
+  readonly flashed = signal<string | null>(null);
   delta: number | null = null;
   reason = '';
 
   ngOnInit(): void { void this.load(); }
+
+  share(part: number, whole: number): number {
+    return whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0;
+  }
 
   step(change: number): void {
     this.delta = (this.delta ?? 0) + change;
@@ -114,6 +141,8 @@ export class Inventory implements OnInit {
       this.items.update(items => items.map(item => item.productId === productId ? { ...item, ...stock } : item));
       this.editing.set(null);
       this.notice.set('Inventory adjusted and recorded.');
+      this.flashed.set(productId);
+      setTimeout(() => { if (this.flashed() === productId) this.flashed.set(null); }, 1600);
     } catch (error) {
       await this.showError(error);
     } finally {

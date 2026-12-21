@@ -12,87 +12,118 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
   selector: 'app-orders',
   imports: [FormsModule, DatePipe],
   template: `
-    <h1>Orders</h1>
-    <p>Payment confirmation is a staff attestation; the application does not verify bank payments.</p>
-    <p>Use payment links that expire no later than the reservation. Verify late payments manually; do not promise stock.</p>
-    @if (error()) { <p role="alert">{{ error() }}</p> }
-    @if (notice()) { <p role="status">{{ notice() }}</p> }
-    @if (liveStatus()) { <p role="status">{{ liveStatus() }}</p> }
-    @if (busy()) { <p role="status">Working...</p> }
-    @for (order of orders(); track order.id) {
-      <article>
-        <strong>{{ order.orderNumber }}</strong>
-        <span>{{ order.status }} · KWD {{ order.total }}</span>
-        <button type="button" [disabled]="busy()" (click)="open(order.id)">View</button>
-      </article>
-    }
-    @if (cursor()) {
-      <button type="button" [disabled]="busy()" (click)="load(cursor() ?? undefined)">Load more</button>
-    }
-    @if (selected(); as order) {
-      <section>
-        <h2>{{ order.orderNumber }}</h2>
-        <p>{{ order.status }} · KWD {{ order.total }}</p>
-        @if (order.cancellationReason === 'EXPIRED') { <p>Reservation expired; payment was not verified.</p> }
-        @if (order.reservationExpiresAt) {
-          <p>Reservation expires: {{ order.reservationExpiresAt | date:'medium' }}</p>
+    <header class="head">
+      <p class="eyebrow">Pay via Link</p>
+      <h1>Orders</h1>
+      <p class="hint">Payment confirmation is a staff attestation; the application does not verify bank payments.</p>
+      <p class="hint">Use payment links that expire no later than the reservation. Verify late payments manually; do not promise stock.</p>
+    </header>
+    @if (error()) { <p class="alert alert--danger" role="alert" animate.enter="fx-rise-in">{{ error() }}</p> }
+    @if (notice()) { <p class="alert alert--ok" role="status" animate.enter="fx-rise-in">{{ notice() }}</p> }
+    @if (liveStatus()) { <p class="alert alert--warn" role="status">{{ liveStatus() }}</p> }
+
+    <div class="layout" [class.has-detail]="!!selected()">
+      <div class="table-wrap" [attr.aria-busy]="busy()">
+        <table>
+          <thead><tr><th scope="col">Order</th><th scope="col">Status</th><th scope="col" class="num">Total</th>
+            <th scope="col">Placed</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            @for (order of orders(); track order.id) {
+              <tr [class.active]="selected()?.id === order.id" animate.enter="fx-fade-in">
+                <td class="u-mono">{{ order.orderNumber }}</td>
+                <td><span class="status" [attr.data-status]="order.status">{{ order.status }}</span></td>
+                <td class="num u-mono" translate="no">KWD {{ order.total }}</td>
+                <td class="muted">{{ order.createdAt | date:'short' }}</td>
+                <td class="end"><button type="button" class="btn btn--ghost" [disabled]="busy()" (click)="open(order.id)">View</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="muted">{{ busy() ? 'Working...' : 'No orders yet.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+        @if (cursor()) {
+          <button type="button" class="btn more" [disabled]="busy()" (click)="load(cursor() ?? undefined)">Load more</button>
         }
-        <p>Customer: {{ order.customerName }} · {{ order.customerPhone }}</p>
-        @if (isWhatsappLink(order.customerWhatsappUrl)) {
-          <p><a [href]="order.customerWhatsappUrl" target="_blank" rel="noopener noreferrer">
-            Open WhatsApp chat with customer</a> (opens WhatsApp on this device; nothing is sent automatically)</p>
-        }
-        @if (order.customerEmail) { <p>Email: {{ order.customerEmail }}</p> }
-        <p>Address: {{ order.address }}</p>
-        @if (order.notes) { <p>Notes: {{ order.notes }}</p> }
-        <ul>
-          @for (item of order.items; track item.productId) {
-            <li>{{ item.name }} ({{ item.sku }}) × {{ item.quantity }} — KWD {{ item.lineTotal }}</li>
+      </div>
+
+      @if (selected(); as order) {
+        <section class="detail" aria-labelledby="order-heading" animate.enter="fx-rise-in">
+          <header class="detail-head">
+            <h2 id="order-heading" class="u-mono">{{ order.orderNumber }}</h2>
+            <button type="button" class="close" (click)="selected.set(null)" aria-label="Close order details">✕</button>
+          </header>
+          <p class="detail-meta"><span class="status" [attr.data-status]="order.status">{{ order.status }}</span>
+            <strong class="u-mono" translate="no">KWD {{ order.total }}</strong></p>
+          @if (busy()) { <p class="muted" role="status">Working...</p> }
+          @if (order.cancellationReason === 'EXPIRED') { <p class="alert alert--warn">Reservation expired; payment was not verified.</p> }
+          @if (order.reservationExpiresAt) {
+            <p class="muted">Reservation expires: {{ order.reservationExpiresAt | date:'medium' }}</p>
           }
-        </ul>
-        @if (order.paymentLinkUrl) {
-          <p>Payment link: {{ order.paymentLinkUrl }}</p>
-          <button type="button" (click)="copy(order)">Copy payment message</button>
-        }
-        @if (order.status === 'AWAITING_PAYMENT_LINK') {
-          <form #linkForm="ngForm" (ngSubmit)="saveLink(order.id)">
-            <label for="order-link">Externally created HTTPS payment link</label>
-            <input id="order-link" name="link" type="url" [(ngModel)]="paymentLink" required maxlength="2048">
-            <button type="submit" [disabled]="busy() || linkForm.invalid">Save link</button>
-          </form>
-          <button type="button" [disabled]="busy() || !order.paymentLinkUrl"
-                  (click)="change(order.id, 'link-sent')">Mark link sent</button>
-        }
-        @if (order.status === 'AWAITING_PAYMENT_LINK' || order.status === 'PAYMENT_LINK_SENT') {
-          @if (capabilities()?.canConfirm) {
-            <button type="button" [disabled]="busy()" (click)="change(order.id, 'confirm')">Confirm payment</button>
+          <dl class="facts">
+            <div><dt>Customer</dt><dd>{{ order.customerName }} · <span class="u-mono">{{ order.customerPhone }}</span></dd></div>
+            @if (order.customerEmail) { <div><dt>Email</dt><dd>{{ order.customerEmail }}</dd></div> }
+            <div><dt>Address</dt><dd>{{ order.address }}</dd></div>
+            @if (order.notes) { <div><dt>Notes</dt><dd>{{ order.notes }}</dd></div> }
+          </dl>
+          @if (isWhatsappLink(order.customerWhatsappUrl)) {
+            <p class="muted"><a [href]="order.customerWhatsappUrl" target="_blank" rel="noopener noreferrer">
+              Open WhatsApp chat with customer</a> (opens WhatsApp on this device; nothing is sent automatically)</p>
           }
-          @if (capabilities()?.canAssignAndCancel) {
-            <button type="button" [disabled]="busy()" (click)="change(order.id, 'cancel')">Cancel order</button>
-            <form #assignmentForm="ngForm" (ngSubmit)="assign(order.id)">
-              <label for="order-assignee">Assign staff member</label>
-              <select id="order-assignee" name="assignee" [(ngModel)]="assignee" required>
-                <option value="">Select staff</option>
-                @for (user of assignees(); track user.id) { <option [value]="user.id">{{ user.displayName }}</option> }
-              </select>
-              <button type="submit" [disabled]="busy() || assignmentForm.invalid">Assign</button>
+          <ul class="items">
+            @for (item of order.items; track item.productId) {
+              <li><span>{{ item.name }} <span class="muted u-mono">({{ item.sku }}) × {{ item.quantity }}</span></span>
+                <span class="u-mono" translate="no">KWD {{ item.lineTotal }}</span></li>
+            }
+          </ul>
+          @if (order.paymentLinkUrl) {
+            <p class="link-url">Payment link: <span class="u-mono">{{ order.paymentLinkUrl }}</span></p>
+            <button type="button" class="btn" (click)="copy(order)">Copy payment message</button>
+          }
+          @if (order.status === 'AWAITING_PAYMENT_LINK') {
+            <form #linkForm="ngForm" (ngSubmit)="saveLink(order.id)">
+              <label for="order-link">Externally created HTTPS payment link</label>
+              <div class="row">
+                <input id="order-link" name="link" type="url" [(ngModel)]="paymentLink" required maxlength="2048">
+                <button type="submit" class="btn btn--primary" [disabled]="busy() || linkForm.invalid">Save link</button>
+              </div>
             </form>
+            <button type="button" class="btn" [disabled]="busy() || !order.paymentLinkUrl"
+                    (click)="change(order.id, 'link-sent')">Mark link sent</button>
           }
-        }
-        @if (order.status === 'CANCELLED' && capabilities()?.canConfirm) {
-          <button type="button" [disabled]="busy()" (click)="change(order.id, 'confirm-after-cancellation')">
-            Confirm payment after cancellation
-          </button>
-          <p>Stock is not reserved; availability will be checked again.</p>
-        }
-      </section>
-    }
+          @if (order.status === 'AWAITING_PAYMENT_LINK' || order.status === 'PAYMENT_LINK_SENT') {
+            <div class="actions">
+              @if (capabilities()?.canConfirm) {
+                <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="change(order.id, 'confirm')">Confirm payment</button>
+              }
+              @if (capabilities()?.canAssignAndCancel) {
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="change(order.id, 'cancel')">Cancel order</button>
+              }
+            </div>
+            @if (capabilities()?.canAssignAndCancel) {
+              <form #assignmentForm="ngForm" (ngSubmit)="assign(order.id)">
+                <label for="order-assignee">Assign staff member</label>
+                <div class="row">
+                  <select id="order-assignee" name="assignee" [(ngModel)]="assignee" required>
+                    <option value="">Select staff</option>
+                    @for (user of assignees(); track user.id) { <option [value]="user.id">{{ user.displayName }}</option> }
+                  </select>
+                  <button type="submit" class="btn" [disabled]="busy() || assignmentForm.invalid">Assign</button>
+                </div>
+              </form>
+            }
+          }
+          @if (order.status === 'CANCELLED' && capabilities()?.canConfirm) {
+            <button type="button" class="btn" [disabled]="busy()" (click)="change(order.id, 'confirm-after-cancellation')">
+              Confirm payment after cancellation
+            </button>
+            <p class="muted">Stock is not reserved; availability will be checked again.</p>
+          }
+        </section>
+      }
+    </div>
   `,
-  styles: [`article, section { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 1rem; margin-block: 1rem; }
-    article { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-    button, input, select { margin-inline-end: .5rem; } form { margin-block: 1rem; }`],
-})
-export class Orders implements OnInit {
+  styleUrl: './admin-table.scss',
+})export class Orders implements OnInit {
   private readonly api = inject(OrdersApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

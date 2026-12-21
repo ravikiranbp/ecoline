@@ -20,21 +20,38 @@ h1, h2, p {
 .panel {
   padding: 1.5rem;
   border: 1px solid var(--border-hairline);
+  border-block-start: 2px solid var(--accent-coral);
   border-radius: .75rem;
   background: var(--bg-surface);
+  box-shadow: var(--highlight-inset);
+  animation: fx-rise-in var(--duration-slow) var(--ease-out) backwards;
 }
+
+// Standalone sign-in card.
+:host(app-login) .panel { max-inline-size: 26rem; margin-block: 3rem; margin-inline: auto; }
 
 form {
   display: grid;
   gap: .6rem;
 }
 
-input:not([type='checkbox']) {
-  width: 100%;
+label { color: var(--text-secondary); font-size: .85rem; }
+
+input:not([type='checkbox']), select {
+  inline-size: 100%;
   padding: .7rem;
   border: 1px solid var(--border-strong);
   border-radius: .35rem;
+  background: var(--bg-base, var(--bg-surface));
+  color: var(--text-primary);
   font: inherit;
+  transition: var(--transition-interactive);
+}
+
+input:not([type='checkbox']):focus-visible, select:focus-visible {
+  outline: none;
+  border-color: var(--accent-coral);
+  box-shadow: 0 0 0 3px var(--accent-coral-subtle);
 }
 
 fieldset {
@@ -57,8 +74,13 @@ button {
   background: var(--accent-coral);
   color: var(--ink-on-accent);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
+  transition: var(--transition-interactive);
 }
+
+button:hover:not(:disabled) { background: var(--accent-coral-hover); }
+button:active:not(:disabled) { transform: translateY(calc(1px * var(--motion))); }
 
 button:disabled {
   opacity: .6;
@@ -69,6 +91,8 @@ button.secondary {
   background: var(--bg-surface);
   color: var(--accent-coral);
 }
+
+button.secondary:hover:not(:disabled) { background: var(--accent-coral-subtle); }
 
 .actions {
   display: flex;
@@ -82,6 +106,7 @@ button.secondary {
 }
 
 .accounts li {
+  transition: background-color var(--duration-base) var(--ease-out);
   display: flex;
   justify-content: space-between;
   align-items: center;

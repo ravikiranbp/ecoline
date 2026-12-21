@@ -25,17 +25,20 @@ import { CartStore } from './cart-store';
             @for (item of cart.items; track item.productId) {
               <li>
                 <strong data-mt>{{ item.name }}</strong>
-                @if (item.unitPrice) { <span>KWD {{ item.unitPrice }} each</span> }
+                @if (item.unitPrice) { <span class="unit u-mono">KWD {{ item.unitPrice }} each</span> }
                 @if (!item.purchasable) {
                   <span class="warning" role="status">
                     @if (item.available > 0) { Only {{ item.available }} available. } @else { Out of stock. }
                   </span>
                 }
+                <div class="stock-bar" aria-hidden="true">
+                  <span [style.transform]="'scaleX(' + stockRatio(item) + ')'"></span>
+                </div>
                 <div class="stepper">
                   <button type="button" [disabled]="busy() || item.quantity <= 1"
                           (click)="change(cart, item, item.quantity - 1)"
                           [attr.aria-label]="'Decrease quantity of ' + item.name">−</button>
-                  <span aria-live="polite">{{ item.quantity }}</span>
+                  <span class="qty u-mono" aria-live="polite">@for (q of [item.quantity]; track q) {<span class="qty-value" animate.enter="qty-bump">{{ q }}</span>}</span>
                   <button type="button" [disabled]="busy() || item.quantity >= item.available"
                           (click)="change(cart, item, item.quantity + 1)"
                           [attr.aria-label]="'Increase quantity of ' + item.name">+</button>
@@ -45,7 +48,7 @@ import { CartStore } from './cart-store';
             }
           </ul>
           @if (cart.items.length) {
-            @if (cart.total) { <p class="total">Total: KWD {{ cart.total }}</p> }
+            @if (cart.total) { <p class="total"><span>Total</span> <strong class="u-mono" translate="no">KWD {{ cart.total }}</strong></p> }
             @else { <p class="warning">Remove unavailable items to see the total.</p> }
             <a class="checkout" routerLink="/cart" (click)="close()"
                [class.disabled]="!cart.total">Checkout · Pay via Link</a>
@@ -65,19 +68,39 @@ import { CartStore } from './cart-store';
     @keyframes drawer-in { from { opacity: 0; transform: translateX(calc(100% * var(--slide) * var(--motion))); } }
     @keyframes drawer-out { to { opacity: 0; transform: translateX(calc(100% * var(--slide) * var(--motion))); } }
     li { transition: opacity var(--duration-base) var(--ease-out); }
-    .drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inline-size: min(26rem, 100%);
-      background: var(--bg-surface); z-index: 21; padding: 1.25rem; overflow-y: auto; box-shadow: -2px 0 12px rgb(0 0 0 / 20%); }
+    .drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inline-size: min(26rem, 100%); z-index: 21;
+      padding: 1.25rem; overflow-y: auto; color: var(--text-primary);
+      background: rgb(33 33 37 / 80%); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border-inline-start: 1px solid var(--border-hairline); border-block-start: 2px solid var(--accent-coral);
+      box-shadow: -2px 0 24px rgb(0 0 0 / 40%); }
     header { display: flex; justify-content: space-between; align-items: center; }
+    header h2 { margin: 0; font-family: var(--font-display, inherit); }
+    header button { background: none; border: 1px solid var(--border-hairline); color: var(--text-secondary); border-radius: 999px;
+      inline-size: 2rem; block-size: 2rem; cursor: pointer; transition: var(--transition-interactive); }
+    header button:hover { color: var(--text-primary); border-color: var(--accent-coral); transform: rotate(calc(90deg * var(--motion))); }
     ul { list-style: none; padding-inline-start: 0; }
-    li { display: grid; gap: .25rem; padding-block: .75rem; border-block-end: 1px solid var(--border-hairline); }
+    li { display: grid; gap: .35rem; padding-block: .85rem; border-block-end: 1px solid var(--border-hairline); }
+    .unit { color: var(--text-secondary); font-size: .85rem; }
+    .stock-bar { block-size: 3px; border-radius: 999px; background: var(--border-hairline); overflow: hidden; }
+    .stock-bar span { display: block; block-size: 100%; background: var(--accent-coral); transform-origin: left center;
+      transition: transform var(--duration-slow) var(--ease-out); }
+    :host-context([dir="rtl"]) .stock-bar span { transform-origin: right center; }
     .stepper { display: flex; align-items: center; gap: .5rem; }
-    .stepper button { min-inline-size: 2rem; }
-    .link { margin-inline-start: auto; background: none; border: none; color: var(--accent-coral); text-decoration: underline; }
+    .stepper button:not(.link) { min-inline-size: 2rem; block-size: 2rem; border-radius: .4rem; cursor: pointer;
+      background: rgb(255 255 255 / 4%); border: 1px solid var(--border-hairline); color: var(--text-primary); transition: var(--transition-interactive); }
+    .stepper button:not(.link):hover:not(:disabled) { border-color: var(--accent-coral); }
+    .stepper button:disabled { opacity: .4; cursor: not-allowed; }
+    .qty { display: inline-grid; min-inline-size: 1.75rem; text-align: center; }
+    .qty-bump { animation: qty-bump var(--duration-base) var(--ease-spring, var(--ease-out)) backwards; }
+    @keyframes qty-bump { from { opacity: 0; transform: translateY(calc(-6px * var(--motion))) scale(1.25); } }
+    .link { margin-inline-start: auto; background: none; border: none; color: var(--accent-coral); text-decoration: underline; cursor: pointer; }
     .warning { color: var(--status-warn); }
     .hint { color: var(--text-secondary); font-size: .9rem; }
-    .total { font-weight: 700; }
-    .checkout { display: block; text-align: center; padding: .75rem; background: var(--accent-coral); color: var(--ink-on-accent);
-      border-radius: .4rem; text-decoration: none; }
+    .total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+    .total strong { font-size: 1.25rem; color: var(--text-primary); }
+    .checkout { display: block; text-align: center; padding: .8rem; background: var(--accent-coral); color: var(--ink-on-accent);
+      border-radius: .5rem; text-decoration: none; font-weight: 600; transition: var(--transition-interactive); }
+    .checkout:hover { filter: brightness(1.08); transform: translateY(calc(-1px * var(--motion))); }
     .checkout.disabled { pointer-events: none; opacity: .5; }
   `],
 })
@@ -91,6 +114,10 @@ export class CartDrawer {
     effect(() => {
       if (this.store.open()) void this.store.refresh().catch(error => this.error.set(errorMessage(error)));
     });
+  }
+
+  stockRatio(item: CartItem): number {
+    return item.available > 0 ? Math.min(1, item.quantity / item.available) : 1;
   }
 
   close(): void {
