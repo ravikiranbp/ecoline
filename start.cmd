@@ -16,3 +16,10 @@ if not defined BASH (
 )
 cd /d "%~dp0"
 "%BASH%" ./start.sh %*
+set "CODE=%ERRORLEVEL%"
+if not "%CODE%"=="0" (
+  echo.
+  echo EuroLine stopped with an error ^(exit code %CODE%^). Logs are in the .run folder.
+  pause
+)
+exit /b %CODE%

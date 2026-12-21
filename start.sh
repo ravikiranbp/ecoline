@@ -61,10 +61,16 @@ port_open() { # host port -> 0 when something is listening
   (exec 3<>"/dev/tcp/$1/$2") >/dev/null 2>&1
 }
 
-wait_for_url() { # url name seconds logfile
-  local url="$1" name="$2" seconds="$3" log="$4"
+wait_for_url() { # url name seconds logfile pid
+  local url="$1" name="$2" seconds="$3" log="$4" pid="${5:-}"
   for ((i = 0; i < seconds; i++)); do
     if curl -s -o /dev/null --max-time 2 "$url"; then return 0; fi
+    if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+      echo "--- last lines of $log ---" >&2
+      tail -n 40 "$log" >&2 || true
+      fail "$name stopped while starting (see $log)"
+    fi
+    if (( i > 0 && i % 20 == 0 )); then info "Still waiting for $name (${i}s; first start is slow)..."; fi
     sleep 1
   done
   echo "--- last lines of $log ---" >&2
@@ -178,6 +184,9 @@ if [[ "$STAFF_COUNT" == "0" ]]; then
 fi
 
 # --- 2. Backend ----------------------------------------------------------------------------------------------
+for port in 8080 4200; do
+  port_open localhost "$port" && fail "Port $port is already in use (EuroLine may already be running). Stop that process and try again."
+done
 info "Building the backend (first build downloads dependencies and can take a few minutes)..."
 (cd "$ROOT/backend" && mvn -q -B -DskipTests package) >"$RUN_DIR/backend-build.log" 2>&1 \
   || { tail -n 40 "$RUN_DIR/backend-build.log" >&2; fail "Backend build failed (see .run/backend-build.log)."; }
@@ -198,19 +207,21 @@ info "Starting the backend..."
 ) >"$RUN_DIR/backend.log" 2>&1 &
 PIDS+=("$!")
 unset ADMIN_PASSWORD
-wait_for_url "$BACKEND_URL/api/categories" "Backend" 180 "$RUN_DIR/backend.log"
+wait_for_url "$BACKEND_URL/api/categories" "Backend" 300 "$RUN_DIR/backend.log" "$!"
 ok "Backend is running on $BACKEND_URL."
 
 # --- 3. Frontend ---------------------------------------------------------------------------------------------
-if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
-  info "Installing frontend packages (first run only)..."
+# Reinstall when node_modules is missing, incomplete (an interrupted npm ci) or older than package-lock.json.
+if [[ ! -f "$ROOT/frontend/node_modules/@angular/cli/package.json" \
+      || "$ROOT/frontend/package-lock.json" -nt "$ROOT/frontend/node_modules/.package-lock.json" ]]; then
+  info "Installing frontend packages (first run can take several minutes)..."
   (cd "$ROOT/frontend" && npm ci) >"$RUN_DIR/frontend-install.log" 2>&1 \
     || { tail -n 40 "$RUN_DIR/frontend-install.log" >&2; fail "npm ci failed (see .run/frontend-install.log)."; }
 fi
-info "Starting the frontend..."
+info "Starting the frontend (first compile can take a few minutes)..."
 (cd "$ROOT/frontend" && NG_CLI_ANALYTICS=false exec npm start -- --port 4200) >"$RUN_DIR/frontend.log" 2>&1 &
 PIDS+=("$!")
-wait_for_url "$FRONTEND_URL" "Frontend" 180 "$RUN_DIR/frontend.log"
+wait_for_url "$FRONTEND_URL" "Frontend" 600 "$RUN_DIR/frontend.log" "$!"
 ok "Frontend is running."
 
 echo
