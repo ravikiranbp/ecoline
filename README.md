@@ -19,6 +19,10 @@ Do not share API keys, passwords, phone numbers or other credentials in chat.
 - Java 25 and Maven
 - Node.js supported by Angular 22
 - PostgreSQL 19 (or Docker Compose for local development)
+- Internet access to the public registries. The project uses only public registries, regardless of machine-level configuration:
+  - npm uses `registry.npmjs.org`, set in `frontend/.npmrc`.
+  - Maven uses Maven Central only, through `backend/.mvn/settings.xml`, which `backend/.mvn/maven.config` loads automatically.
+  - Run Maven from `backend/` so these settings are picked up.
 
 ## Local development
 
