@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { errorMessage } from '../admin/staff-api';
 import { CartApi } from '../cart/cart-api';
 import { CustomerApi } from './customer-api';
+import { CustomerSession } from './customer-session';
 
 @Component({
   imports: [FormsModule],
@@ -29,6 +30,12 @@ export class CustomerLogin {
   private readonly api = inject(CustomerApi);
   private readonly carts = inject(CartApi);
   private readonly router = inject(Router);
+  private readonly session = inject(CustomerSession);
+  // Only same-site product pages are accepted, so the parameter cannot become an open redirect.
+  private readonly returnUrl = (() => {
+    const url = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl') ?? '';
+    return /^\/products\/[0-9a-f-]{36}(\?channel=corporate)?(#reviews)?$/.test(url) ? url : '/cart';
+  })();
   readonly busy = signal(false);
   readonly error = signal('');
   identifier = '';
@@ -41,7 +48,8 @@ export class CustomerLogin {
       await this.api.login(this.identifier, this.password);
       this.password = '';
       await this.carts.prepare();
-      await this.router.navigateByUrl('/cart');
+      void this.session.refresh();
+      await this.router.navigateByUrl(this.returnUrl);
     } catch (error) {
       this.error.set(error instanceof HttpErrorResponse && error.status === 401
         ? 'Email, phone or password is incorrect.' : errorMessage(error));
@@ -55,6 +63,7 @@ export class CustomerLogin {
     this.error.set('');
     try {
       await this.api.logout();
+      this.session.clear();
       await this.router.navigateByUrl('/cart');
     } catch (error) {
       this.error.set(errorMessage(error));

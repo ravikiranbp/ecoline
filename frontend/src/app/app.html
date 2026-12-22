@@ -1,21 +1,30 @@
+@if (device.isPhone()) {
+  <app-mobile-nav [admin]="isAdmin()" />
+} @else {
 <header class="site-header">
-  <a class="brand" routerLink="/">EuroLine</a>
-  <span>Electronics for home and business</span>
+  <div class="brand-group">
+    <a class="brand" routerLink="/">EuroLine</a>
+    <span class="tagline">Electronics for home and business</span>
+  </div>
+  @if (!isAdmin()) {
+    <button type="button" class="search-field" (click)="openSearch()" aria-label="Search the catalog">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>
+      </svg>
+      <span class="search-placeholder">Search products, brands, SKUs…</span>
+      <kbd translate="no">Ctrl K</kbd>
+    </button>
+  }
   <nav class="site-nav" aria-label="Site">
     <a routerLink="/account">My account</a>
     @if (!isAdmin()) {
-      <button type="button" class="search-button" (click)="openSearch()" aria-label="Search the catalog">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>
-        </svg>
-        <kbd translate="no">Ctrl K</kbd>
-      </button>
       <button type="button" class="cart-button" (click)="cart.open.set(true)"
               [attr.aria-label]="'Open cart, ' + cart.count() + ' items'">
         Cart @if (cart.count()) { <span class="badge">{{ cart.count() }}</span> }
       </button>
+    } @else {
+      <a class="admin-link" routerLink="/admin">Staff</a>
     }
-    <a class="admin-link" routerLink="/admin">Staff</a>
     <button type="button" class="language-toggle" translate="no" (click)="toggleLanguage()"
             [attr.lang]="translator.language === 'en' ? 'ar' : 'en'"
             [attr.aria-label]="translator.language === 'en' ? 'التبديل إلى العربية' : 'Switch to English'">
@@ -33,6 +42,7 @@
     <button type="button" class="sign-out" (click)="signOut()">Sign out</button>
   </nav>
 }
+}
 
 <main>
   @if (translator.language === 'ar' && translator.machineState() === 'needs-download') {
@@ -49,5 +59,22 @@
   <router-outlet />
 </main>
 
+@if (!isAdmin()) {
+  <footer class="site-footer">
+    <span>© EuroLine · Electronics for home and business · Kuwait</span>
+    <span class="footer-links">
+      @if (device.canSwitchView()) {
+        <button type="button" class="view-switch" (click)="device.setPreference(device.preference() === 'desktop' ? 'auto' : 'desktop')">
+          {{ device.preference() === 'desktop' ? 'Mobile site' : 'Desktop site' }}</button>
+      }
+      @if (!device.isPhone()) { <a class="staff-portal" routerLink="/admin">Staff portal</a> }
+    </span>
+  </footer>
+}
+
 <app-cart-drawer />
 <app-toast-host />
+
+@if (device.canSwitchView() && device.preference() === 'desktop') {
+  <button type="button" class="mobile-site-pill" (click)="device.setPreference('auto')">Switch to mobile site</button>
+}

@@ -1,0 +1,155 @@
+// Catalog calibration for touch devices. Desktop styles live in catalog.scss and are not changed here.
+$phone: "[data-device='phone']";
+$tablet: "[data-device='tablet']";
+
+.category-chips { display: none; }
+
+// Category rail as a slide-over drawer (phones in any orientation, tablets in any orientation).
+@mixin rail-drawer {
+  .catalog-layout { grid-template-columns: 1fr; }
+
+  .category-panel {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: var(--z-drawer);
+    inline-size: min(20rem, 85vw);
+    overflow-y: auto;
+    padding-block-start: calc(1rem + env(safe-area-inset-top));
+    border-radius: 0;
+    background: rgba(33, 33, 37, 0.94);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transform: translateX(-100%);
+    transition: transform var(--duration-slow) var(--ease-out);
+
+    &.open { transform: translateX(0); }
+  }
+
+  .rail-close { display: inline-grid; place-items: center; inline-size: 44px; block-size: 44px; border: 0; background: transparent; color: var(--text-secondary); }
+  .rail-scrim { display: block; position: fixed; inset: 0; z-index: var(--z-overlay); background: rgba(10, 10, 12, 0.55); }
+  .category-button { min-block-size: 44px; }
+}
+
+:host-context(#{$tablet}) {
+  @include rail-drawer;
+
+  .rail-toggle { display: inline-flex; margin-block-end: 1rem; }
+  .bento { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile--hero { grid-column: span 3; }
+  .product-grid { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+  .spec-tray { display: none; }
+  .card .actions button { min-block-size: 44px; }
+}
+
+:host-context([dir='rtl'][data-device]) .category-panel { transform: translateX(100%); }
+:host-context([dir='rtl'][data-device]) .category-panel.open { transform: translateX(0); }
+
+// Phone ---------------------------------------------------------------------------------------------------
+:host-context(#{$phone}) {
+  @include rail-drawer;
+
+  .rail-toggle,
+  .tile--stats,
+  .tile--category,
+  .marquee,
+  .cart-link,
+  .search-row,
+  .spec-tray,
+  .snippet,
+  .card-content .sku,
+  .card-content .tag { display: none; }
+
+  // Compact hero: headline, actions and the channel switch.
+  .bento { grid-template-columns: 1fr; gap: 0.75rem; margin-block-end: 1rem; }
+  .tile--hero { grid-column: auto; padding: 1.25rem; min-block-size: 0; }
+  .tile--hero .lede { font-size: 0.9rem; }
+  .hero-actions { gap: 0.5rem; }
+  .hero-actions .btn { flex: 1; white-space: nowrap; font-size: 0.9rem; }
+  .hero-actions kbd { display: none; }
+  .tile--channel { padding: 0.75rem; }
+
+  // Horizontal category chips.
+  .category-chips {
+    display: flex;
+    gap: 0.5rem;
+    margin-inline: -0.85rem;
+    margin-block-end: 1rem;
+    padding-inline: 0.85rem;
+    padding-block: 0.25rem;
+    overflow-x: auto;
+    scroll-snap-type: inline proximity;
+    scroll-padding-inline: 0.85rem;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar { display: none; }
+  }
+
+  .chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 40px;
+    padding-inline: 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    transition: var(--transition-interactive);
+
+    app-category-icon { color: var(--accent-coral); }
+    &.active { border-color: var(--accent-coral); background: var(--accent-coral-subtle); color: var(--text-primary); }
+    &:active { transform: scale(calc(1 - 0.04 * var(--motion))); }
+  }
+
+  .chip--more { color: var(--text-muted); }
+
+  // Two-column product grid with compact cards.
+  .products h2 { margin-block-end: 0.75rem; font-size: 1.1rem; }
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .card { border-radius: var(--radius-md); }
+  .media { margin: 0.4rem; }
+  .card-content { padding-block: 0.2rem 0.6rem; padding-inline: 0.6rem; gap: 0.25rem; }
+
+  .card-content h3 {
+    display: -webkit-box;
+    overflow: hidden;
+    margin-block: 0;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+
+  .stock { margin-block: 0; font-size: 0.72rem; }
+  .price-line { margin-block-start: auto; font-size: 0.9rem; }
+  .price-line strong:not(.price) { font-size: 0.75rem; }
+
+  .card .actions {
+    margin-block-start: 0.4rem;
+
+    .secondary { display: none; }
+    button { inline-size: 100%; min-block-size: 40px; padding-inline: 0.5rem; font-size: 0.8rem; }
+  }
+
+  .load-more { inline-size: 100%; min-block-size: 48px; }
+
+  // Corporate inquiry dialog becomes a full-screen sheet.
+  .overlay { align-items: stretch; padding: 0; }
+
+  .dialog {
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    min-block-size: 100dvh;
+    border-radius: 0;
+    padding-block-start: calc(1rem + env(safe-area-inset-top));
+    padding-block-end: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+}

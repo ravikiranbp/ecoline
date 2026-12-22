@@ -81,6 +81,17 @@
 @if (error()) { <p class="error" role="alert" animate.enter="fx-rise-in">{{ error() }}</p> }
 @if (notice()) { <p class="notice" role="status" animate.enter="fx-rise-in">{{ notice() }}</p> }
 
+@if (!admin) {
+  <nav class="category-chips" aria-label="Categories">
+    <button type="button" class="chip" [class.active]="categoryId() === null" (click)="chooseCategory(null)">All</button>
+    @for (category of topCategories(); track category.id) {
+      <button type="button" class="chip" [class.active]="categoryId() === category.id" (click)="chooseCategory(category.id)">
+        <app-category-icon [slug]="category.slug" /><span data-mt>{{ category.name }}</span></button>
+    }
+    <button type="button" class="chip chip--more" (click)="railOpen.set(true)" aria-controls="category-rail">More</button>
+  </nav>
+}
+
 <button type="button" class="rail-toggle btn" (click)="railOpen.set(true)" [attr.aria-expanded]="railOpen()"
         aria-controls="category-rail">Categories</button>
 
@@ -142,7 +153,7 @@
       @for (product of products(); track product.id; let i = $index) {
         <article class="card" appSpotlightBorder animate.enter="fx-rise-in" [style.animation-delay.ms]="i < 12 ? i * 35 : 0">
           <div class="media">
-            <button type="button" class="product-image" (click)="selected.set(product)" [attr.aria-label]="'View ' + product.name">
+            <button type="button" class="product-image" (click)="openProduct(product)" [attr.aria-label]="'View ' + product.name">
               @if (visibleImage(product); as image) {
                 <img [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="320" height="240" loading="lazy">
               } @else {
@@ -181,7 +192,7 @@
               @else { <span>Price unavailable for this channel</span> }
             </div>
             <div class="actions">
-              <button type="button" class="secondary" (click)="selected.set(product)">Details</button>
+              <button type="button" class="secondary" (click)="openProduct(product)">Details</button>
               @if (admin) { <button type="button" (click)="editProduct(product)">Edit</button> }
               @else if (channel() === 'RETAIL') {
                 <button type="button" (click)="addToCart(product)" [disabled]="!product.inStock || saving()">Add to cart</button>
@@ -198,7 +209,7 @@
 </div>
 
 <app-command-palette [categories]="categories()" [channel]="channel()" [admin]="admin"
-                     (pickProduct)="selected.set($event)" (pickCategory)="pickCategory($event)" />
+                     (pickProduct)="openProduct($event)" (pickCategory)="pickCategory($event)" />
 </div>
 
 @if (selected(); as product) {

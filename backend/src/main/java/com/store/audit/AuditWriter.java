@@ -96,6 +96,17 @@ public class AuditWriter {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void reviewModerated(UUID actorId, String role, UUID reviewId, UUID productId, String decision) {
+        jdbc.update("""
+                insert into audit_logs
+                    (id, actor_user_id, actor_role, action, entity_type, entity_id, before_state, after_state)
+                values (?, ?, ?, 'REVIEW_MODERATED', 'PRODUCT_REVIEW', ?,
+                    jsonb_build_object('status', 'PENDING'),
+                    jsonb_build_object('status', cast(? as text), 'productId', cast(? as text)))
+                """, UUID.randomUUID(), actorId, role, reviewId, decision, productId.toString());
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void notificationCancelled(UUID actorId, String role, UUID notificationId, String before, String reason) {
         jdbc.update("""
                 insert into audit_logs

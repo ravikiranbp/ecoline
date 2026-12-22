@@ -68,7 +68,8 @@ class SecurityConfiguration {
                 .requestMatchers(HttpMethod.DELETE, "/api/customer/session").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/customer/password").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/customer/me", "/api/customer/orders",
-                        "/api/customer/orders/**").permitAll()
+                        "/api/customer/orders/**", "/api/customer/reviews/eligibility").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/customer/reviews").permitAll()
                 .requestMatchers("/api/carts", "/api/carts/**").permitAll()
                 .requestMatchers("/api/corporate", "/api/corporate/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/categories", "/api/products", "/api/products/**").permitAll()

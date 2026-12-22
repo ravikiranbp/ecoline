@@ -31,9 +31,9 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
             @for (order of orders(); track order.id) {
               <tr [class.active]="selected()?.id === order.id" animate.enter="fx-fade-in">
                 <td class="u-mono">{{ order.orderNumber }}</td>
-                <td><span class="status" [attr.data-status]="order.status">{{ order.status }}</span></td>
-                <td class="num u-mono" translate="no">KWD {{ order.total }}</td>
-                <td class="muted">{{ order.createdAt | date:'short' }}</td>
+                <td data-label="Status"><span class="status" [attr.data-status]="order.status">{{ order.status }}</span></td>
+                <td class="num u-mono" data-label="Total" translate="no">KWD {{ order.total }}</td>
+                <td class="muted" data-label="Placed">{{ order.createdAt | date:'short' }}</td>
                 <td class="end"><button type="button" class="btn btn--ghost" [disabled]="busy()" (click)="open(order.id)">View</button></td>
               </tr>
             } @empty {
@@ -122,7 +122,7 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
       }
     </div>
   `,
-  styleUrl: './admin-table.scss',
+  styleUrls: ['./admin-table.scss', './admin-table.device.scss'],
 })export class Orders implements OnInit {
   private readonly api = inject(OrdersApi);
   private readonly router = inject(Router);

@@ -29,6 +29,7 @@ type Result =
                  [value]="text()" (input)="type($any($event.target).value)"
                  placeholder="Search products, categories and SKUs" maxlength="100" autocomplete="off">
           <kbd>Esc</kbd>
+          <button type="button" class="cancel" (click)="close()">Cancel</button>
         </div>
         <ul id="palette-results" role="listbox" aria-label="Results">
           @for (result of results(); track result.kind + result.id; let i = $index) {

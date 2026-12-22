@@ -1,0 +1,44 @@
+// Device calibration. Applies only when DeviceService tags <html data-device="phone|tablet">; desktop is unaffected.
+
+// Touch devices (phone + tablet) ------------------------------------------------------------------------
+:root[data-device='phone'],
+:root[data-device='tablet'] {
+  -webkit-tap-highlight-color: transparent;
+
+  // Comfortable 44px minimum tap targets (Apple HIG / WCAG 2.5.5).
+  .btn,
+  .admin-nav a,
+  .admin-nav .sign-out,
+  .site-nav > a,
+  .cart-button,
+  .language-toggle { min-block-size: 44px; }
+
+  .admin-nav a { display: inline-flex; align-items: center; }
+}
+
+// Phone ---------------------------------------------------------------------------------------------------
+:root[data-device='phone'] {
+  // Prevent iOS Safari from zooming into focused fields (it zooms when font-size < 16px).
+  input,
+  select,
+  textarea { font-size: 16px; }
+
+  main {
+    padding-block: 1rem calc(5.5rem + env(safe-area-inset-bottom));
+    padding-inline: max(0.85rem, env(safe-area-inset-left)) max(0.85rem, env(safe-area-inset-right));
+  }
+
+  .site-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  h1 { font-size: clamp(1.5rem, 7vw, 2rem); }
+
+  // Toasts sit above the bottom tab bar.
+  app-toast-host .stack { inset-block-end: calc(4.5rem + env(safe-area-inset-bottom)); inset-inline: 0.75rem; inline-size: auto; }
+
+  // Staff order reminders: compact.
+  app-order-reminders section { padding: 0.75rem; font-size: 0.85rem; }
+}

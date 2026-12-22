@@ -123,6 +123,7 @@ kbd {
   display: grid;
   align-content: center;
   gap: 0.75rem;
+  container-type: inline-size;
 }
 
 .channel-note { margin: 0; color: var(--text-muted); font-size: 0.8rem; }
@@ -153,7 +154,8 @@ kbd {
 .segmented {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  // minmax(0, 1fr) keeps both halves equal so the sliding indicator always matches its label.
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 4px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
@@ -165,15 +167,17 @@ kbd {
     position: relative;
     z-index: 1;
     padding-block: 0.55rem;
-    padding-inline: 0.75rem;
+    padding-inline: 0.5rem;
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 0.82rem;
+    // Scale with the tile width; wrap onto two lines rather than overflow on very narrow tiles.
+    font-size: clamp(0.72rem, 4.6cqi, 0.9rem);
     font-weight: 600;
-    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
     cursor: pointer;
     transition: var(--transition-interactive);
 

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { errorMessage } from '../admin/staff-api';
 import { CustomerApi, CustomerOrder, CustomerOrderSummary, CustomerProfile } from './customer-api';
+import { CustomerSession } from './customer-session';
 
 @Component({
   imports: [DatePipe, FormsModule, RouterLink],
@@ -57,6 +58,7 @@ import { CustomerApi, CustomerOrder, CustomerOrderSummary, CustomerProfile } fro
 })
 export class CustomerAccount implements OnInit {
   private readonly api = inject(CustomerApi);
+  private readonly session = inject(CustomerSession);
   readonly profile = signal<CustomerProfile | null>(null);
   readonly orders = signal<CustomerOrderSummary[]>([]);
   readonly cursor = signal<string | null>(null);
@@ -92,6 +94,7 @@ export class CustomerAccount implements OnInit {
   async logout(): Promise<void> {
     await this.run(async () => {
       await this.api.logout();
+      this.session.clear();
       this.profile.set(null);
       this.orders.set([]);
       this.selected.set(null);

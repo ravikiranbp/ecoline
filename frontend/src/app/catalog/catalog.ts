@@ -13,6 +13,7 @@ import { SpotlightBorder } from '../shared/spotlight-border';
 import { CategoryIcon } from './category-icon';
 import { CommandPalette } from './command-palette';
 import { CatalogApi, Category, CategoryInput, Channel, Product, ProductImage, ProductInput } from './catalog-api';
+import { productLink, specRows } from './product-format';
 
 interface CategoryNode extends Category { children: CategoryNode[] }
 
@@ -20,7 +21,7 @@ interface CategoryNode extends Category { children: CategoryNode[] }
   selector: 'app-catalog',
   imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette],
   templateUrl: './catalog.html',
-  styleUrl: './catalog.scss',
+  styleUrls: ['./catalog.scss', './catalog.device.scss'],
 })
 export class Catalog implements OnInit {
   private readonly api = inject(CatalogApi);
@@ -79,7 +80,29 @@ export class Catalog implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       this.categories.set(await this.api.categories(this.admin));
-      await this.loadProducts();
+      const quote = this.admin ? null : this.route.snapshot.queryParamMap.get('quote');
+      if (quote) await this.openQuote(quote);
+      else await this.loadProducts();
+    } catch (error) {
+      await this.showError(error);
+    }
+  }
+
+  /** Storefront: open the full product page. Admin: keep the in-place details/edit dialog. */
+  openProduct(product: Product): void {
+    if (this.admin) {
+      this.selected.set(product);
+      return;
+    }
+    const target = productLink(product, this.channel());
+    void this.router.navigate(target.link, { queryParams: target.query });
+  }
+
+  /** Arriving from a product page's "Request a quote": open that product's corporate inquiry form. */
+  private async openQuote(productId: string): Promise<void> {
+    this.chooseChannel('CORPORATE');
+    try {
+      this.selected.set(await this.api.publicProduct(productId, 'CORPORATE'));
     } catch (error) {
       await this.showError(error);
     }
@@ -132,12 +155,7 @@ export class Catalog implements OnInit {
 
   /** "Key: value" specification lines as rows; empty when any line has no key (shown as plain text instead). */
   specRows(product: Product): { key: string; value: string }[] {
-    const lines = product.specifications.split('\n').map(line => line.trim()).filter(Boolean);
-    const rows = lines.map(line => {
-      const separator = line.indexOf(':');
-      return separator > 0 ? { key: line.slice(0, separator).trim(), value: line.slice(separator + 1).trim() } : null;
-    });
-    return rows.every(row => row !== null) ? rows as { key: string; value: string }[] : [];
+    return specRows(product);
   }
   chooseCategory(id: string | null): void {
     this.categoryId.set(id);

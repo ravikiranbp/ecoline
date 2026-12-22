@@ -102,6 +102,22 @@ import { CartStore } from './cart-store';
       border-radius: .5rem; text-decoration: none; font-weight: 600; transition: var(--transition-interactive); }
     .checkout:hover { filter: brightness(1.08); transform: translateY(calc(-1px * var(--motion))); }
     .checkout.disabled { pointer-events: none; opacity: .5; }
+
+    /* Phone: bottom sheet above the tab bar. */
+    :host-context([data-device='phone']) .backdrop { z-index: var(--z-overlay); }
+    :host-context([data-device='phone']) .drawer {
+      inset-block: auto 0; inset-inline: 0; inline-size: 100%; max-block-size: 85dvh; z-index: var(--z-drawer);
+      padding-block: 1.75rem calc(1.25rem + env(safe-area-inset-bottom)); border-inline-start: 0;
+      border-radius: 20px 20px 0 0; box-shadow: 0 -8px 32px rgb(0 0 0 / 45%); }
+    :host-context([data-device='phone']) .drawer::before { content: ''; position: absolute; inset-block-start: .6rem;
+      inset-inline-start: 50%; inline-size: 2.5rem; block-size: 4px; margin-inline-start: -1.25rem;
+      border-radius: 999px; background: var(--border-strong); }
+    :host-context([data-device='phone']) .drawer-in { animation-name: sheet-in; }
+    :host-context([data-device='phone']) .drawer-out { animation-name: sheet-out; }
+    :host-context([data-device='phone']) .stepper button:not(.link) { min-inline-size: 44px; block-size: 44px; }
+    :host-context([data-device='phone']) .checkout { padding: 1rem; font-size: 1rem; }
+    @keyframes sheet-in { from { transform: translateY(calc(100% * var(--motion))); } }
+    @keyframes sheet-out { to { transform: translateY(calc(100% * var(--motion))); opacity: .6; } }
   `],
 })
 export class CartDrawer {

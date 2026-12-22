@@ -860,6 +860,7 @@ class PostgresIntegrationTests {
         assertEquals(1, mapper.readTree(get(adminClient, "/api/customer/orders").body()).get("items").size());
         assertEquals(200, get(adminClient, "/api/customer/orders/" + accountOrderId).statusCode());
         assertEquals(404, get(other, "/api/customer/orders/" + accountOrderId).statusCode());
+        verifyReviews(adminClient, other, managerClient, productId, accountOrderId);
 
         var secondAccountCart = mapper.readTree(post(adminClient, "/api/carts", "{}").body()).get("id").asText();
         assertEquals(200, put(adminClient, "/api/carts/" + secondAccountCart + "/items/" + productId,
@@ -913,6 +914,38 @@ class PostgresIntegrationTests {
         var limited = customerLogin(guest, "missing@example.test", "wrong-password");
         assertEquals(429, limited.statusCode());
         assertTrue(limited.headers().firstValue("Retry-After").isPresent());
+    }
+
+    /** Verified-purchase reviews: buyers only, once per product, hidden until staff approval. */
+    private void verifyReviews(HttpClient buyer, HttpClient nonBuyer, HttpClient managerClient, String productId,
+                               String orderId) throws Exception {
+        var mapper = JsonMapper.builder().build();
+        var eligibility = "/api/customer/reviews/eligibility?productId=" + productId;
+        var review = "{\"productId\":\"" + productId + "\",\"rating\":4,\"title\":\"Solid\",\"body\":\"Works well.\"}";
+        assertEquals("NOT_PURCHASED", mapper.readTree(get(buyer, eligibility).body()).get("status").asText());
+        assertEquals(403, post(buyer, "/api/customer/reviews", review).statusCode());
+        assertEquals(200, post(managerClient, "/api/admin/orders/" + orderId + "/confirm", "{}").statusCode());
+
+        assertEquals("CAN_REVIEW", mapper.readTree(get(buyer, eligibility).body()).get("status").asText());
+        var submitted = post(buyer, "/api/customer/reviews", review);
+        assertEquals(201, submitted.statusCode(), submitted.body());
+        var reviewId = mapper.readTree(submitted.body()).get("id").asText();
+        assertEquals(409, post(buyer, "/api/customer/reviews", review).statusCode());
+        assertEquals(403, post(nonBuyer, "/api/customer/reviews", review).statusCode());
+        assertEquals("ALREADY_REVIEWED", mapper.readTree(get(buyer, eligibility).body()).get("status").asText());
+        assertEquals(0, mapper.readTree(get(buyer, "/api/products/" + productId + "/reviews").body())
+                .get("summary").get("count").asInt());
+
+        assertEquals(204, post(managerClient, "/api/admin/reviews/" + reviewId + "/approve", "{}").statusCode());
+        assertEquals(409, post(managerClient, "/api/admin/reviews/" + reviewId + "/reject", "{}").statusCode());
+        var published = mapper.readTree(get(nonBuyer, "/api/products/" + productId + "/reviews").body());
+        assertEquals(1, published.get("summary").get("count").asInt());
+        assertEquals("4.0", published.get("summary").get("average").asText());
+        assertEquals("Customer", published.get("items").get(0).get("authorName").asText());
+        assertEquals(1L, jdbc.queryForObject("""
+                select count(*) from audit_logs where action = 'REVIEW_MODERATED' and entity_id = ?
+                """, Long.class, UUID.fromString(reviewId)));
+        assertEquals(200, get(nonBuyer, "/api/products/" + productId + "/also-bought").statusCode());
     }
 
     private HttpResponse<String> customerLogin(HttpClient client, String identifier, String password) throws Exception {

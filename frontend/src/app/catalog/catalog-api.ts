@@ -61,6 +61,11 @@ export class CatalogApi {
     return firstValueFrom(this.http.get<Product>(`/api/admin/products/${encodeURIComponent(id)}`));
   }
 
+  /** Storefront product as visible in the given channel (404 when hidden or inactive). */
+  publicProduct(id: string, channel: Channel): Promise<Product> {
+    return firstValueFrom(this.http.get<Product>(`/api/products/${encodeURIComponent(id)}`, { params: { channel } }));
+  }
+
   async saveCategory(id: string | null, category: CategoryInput): Promise<Category> {
     const headers = await this.csrf.headers();
     return firstValueFrom(id

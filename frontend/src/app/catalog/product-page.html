@@ -1,0 +1,256 @@
+@if (loading()) {
+  <div class="skeleton" role="status" aria-label="Loading product">
+    <div class="sk-media"></div>
+    <div class="sk-lines"><span></span><span></span><span></span></div>
+  </div>
+} @else if (notFound()) {
+  <section class="not-found" animate.enter="fx-rise-in">
+    <h1>Product not found</h1>
+    <p class="muted">This product is not available in this storefront.</p>
+    <a class="btn btn--primary" routerLink="/">Back to the store</a>
+  </section>
+} @else if (product(); as p) {
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Store</a>
+    @for (category of breadcrumb(); track category.id) {
+      <span aria-hidden="true">/</span><span data-mt>{{ category.name }}</span>
+    }
+    <span aria-hidden="true">/</span><span class="current" aria-current="page" data-mt>{{ p.name }}</span>
+  </nav>
+
+  <section class="hero" animate.enter="fx-rise-in">
+    <div class="gallery">
+      @if (device.isPhone() && images().length) {
+        <div class="swipe" (scroll)="onSwipe($event)" aria-roledescription="carousel" aria-label="Product images">
+          @for (image of images(); track image.id; let i = $index) {
+            <div class="slide pedestal" [attr.aria-label]="(i + 1) + ' of ' + images().length">
+              <img [ngSrc]="imageUrl(image.id)" [alt]="image.altText" width="640" height="480" [priority]="i === 0">
+            </div>
+          }
+        </div>
+        @if (images().length > 1) {
+          <div class="dots" aria-hidden="true">
+            @for (image of images(); track image.id; let i = $index) { <span [class.on]="swipeIndex() === i"></span> }
+          </div>
+        }
+      } @else {
+      <div class="stage pedestal">
+        @if (activeImage(); as image) {
+          @for (shown of [image]; track shown.id) {
+            <img [ngSrc]="imageUrl(shown.id)" [alt]="shown.altText" width="640" height="480" priority animate.enter="fx-fade-in">
+          }
+        } @else { <span class="muted">No image</span> }
+      </div>
+      @if (images().length > 1) {
+        <div class="thumbs" role="list" aria-label="Product images">
+          @for (image of images(); track image.id) {
+            <button type="button" role="listitem" class="thumb" [class.active]="activeImage()?.id === image.id"
+                    (click)="activeImageId.set(image.id)" [attr.aria-label]="'Show image: ' + image.altText">
+              <img [ngSrc]="imageUrl(image.id)" alt="" width="96" height="72">
+            </button>
+          }
+        </div>
+      }
+      }
+    </div>
+
+    <div class="buy-box">
+      <p class="eyebrow">
+        @if (breadcrumb().length) { <span data-mt>{{ breadcrumb()[breadcrumb().length - 1].name }}</span> }
+        @if (channel() === 'CORPORATE') { · B2B }
+      </p>
+      <h1 data-mt>{{ p.name }}</h1>
+      <p class="sku u-mono" translate="no">SKU {{ p.sku }}</p>
+
+      <a class="rating-link" href="#reviews" (click)="$event.preventDefault(); reviewsSection.scrollIntoView({ behavior: 'smooth' })">
+        <span class="stars" aria-hidden="true">
+          <span class="stars-base">★★★★★</span>
+          <span class="stars-fill" [style.inline-size.%]="fill(summary()?.average ?? null)">★★★★★</span>
+        </span>
+        @if (summary(); as s) {
+          @if (s.count) { <span><strong class="u-mono">{{ s.average }}</strong> · {{ s.count }} {{ s.count === 1 ? 'review' : 'reviews' }}</span> }
+          @else { <span class="muted">No reviews yet</span> }
+        }
+      </a>
+
+      @if (channel() === 'CORPORATE') {
+        <div class="price-block">
+          <strong class="quote">Contact us for a quote</strong>
+          <p class="muted">Volume pricing for businesses. Our team replies with a tailored quote.</p>
+        </div>
+        <div class="cta">
+          <button type="button" class="btn btn--primary btn--lg" (click)="requestQuote()">Request a quote</button>
+          @if (whatsappUrl(); as url) {
+            <a class="btn btn--lg" [href]="url" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
+          }
+        </div>
+      } @else {
+        <div class="price-block">
+          @if (price(); as amount) { <strong class="price u-mono" translate="no">KWD {{ amount }}</strong> }
+          @else { <span class="muted">Price unavailable</span> }
+          <p class="stock">
+            <span class="beacon" [class.beacon--ok]="p.inStock" [class.beacon--danger]="!p.inStock"></span>
+            {{ p.inStock ? 'In stock' : 'Out of stock' }}
+          </p>
+        </div>
+        <div class="cta">
+          <button type="button" class="btn btn--primary btn--lg" (click)="addToCart()" [disabled]="!p.inStock || saving() || !price()">
+            Add to cart</button>
+          <a class="btn btn--lg" routerLink="/cart">View cart</a>
+        </div>
+        <ul class="assurances">
+          <li>Pay via a secure payment link</li>
+          <li>Prices in KWD</li>
+          <li>Staff confirm stock before payment</li>
+        </ul>
+      }
+      @if (error()) { <p class="alert alert--danger" role="alert">{{ error() }}</p> }
+      @if (notice()) { <p class="alert alert--ok" role="status" animate.enter="fx-rise-in">{{ notice() }}</p> }
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="overview-heading">
+    <h2 id="overview-heading">Overview</h2>
+    <p class="description" data-mt>{{ p.description || 'Product details available on request.' }}</p>
+  </section>
+
+  <section class="panel" aria-labelledby="specs-heading">
+    <h2 id="specs-heading">Technical specifications</h2>
+    @if (specs().length) {
+      <dl class="spec-table">
+        @for (row of specs(); track $index) {
+          <div><dt data-mt>{{ row.key }}</dt><dd data-mt>{{ row.value }}</dd></div>
+        }
+      </dl>
+    } @else {
+      <p class="preserve" data-mt>{{ p.specifications || 'Specifications not provided.' }}</p>
+    }
+  </section>
+
+  <section #reviewsSection id="reviews" class="panel reviews" aria-labelledby="reviews-heading">
+    <h2 id="reviews-heading">Ratings &amp; reviews</h2>
+    <div class="reviews-grid">
+      <div class="summary">
+        @if (summary(); as s) {
+          <strong class="average u-mono">{{ s.average ?? '–' }}</strong>
+          <span class="stars stars--lg" aria-hidden="true">
+            <span class="stars-base">★★★★★</span>
+            <span class="stars-fill" [style.inline-size.%]="fill(s.average)">★★★★★</span>
+          </span>
+          <p class="muted">{{ s.count }} verified {{ s.count === 1 ? 'review' : 'reviews' }}</p>
+          <ul class="distribution" aria-label="Rating distribution">
+            @for (row of s.distribution; track row.stars) {
+              <li>
+                <span class="u-mono">{{ row.stars }}★</span>
+                <span class="bar" aria-hidden="true"><span [style.inline-size.%]="share(row.count)"></span></span>
+                <span class="u-mono muted">{{ row.count }}</span>
+              </li>
+            }
+          </ul>
+        }
+
+        <div class="write">
+          @switch (eligibility()?.status) {
+            @case ('CAN_REVIEW') {
+              <form #reviewForm="ngForm" (ngSubmit)="submitReview()">
+                <h3>Write a review</h3>
+                <fieldset class="star-input" (mouseleave)="hoverRating.set(0)">
+                  <legend>Your rating</legend>
+                  @for (star of stars; track star) {
+                    <label [class.lit]="(hoverRating() || draft.rating) >= star" (mouseenter)="hoverRating.set(star)">
+                      <input type="radio" name="rating" [value]="star" [(ngModel)]="draft.rating" required>
+                      <span aria-hidden="true">★</span><span class="sr-only">{{ star }} {{ star === 1 ? 'star' : 'stars' }}</span>
+                    </label>
+                  }
+                </fieldset>
+                <label for="review-title">Title</label>
+                <input id="review-title" name="title" [(ngModel)]="draft.title" required maxlength="120">
+                <label for="review-body">Your review</label>
+                <textarea id="review-body" name="body" rows="4" [(ngModel)]="draft.body" required maxlength="2000"></textarea>
+                <p class="muted small">Reviews are published after staff approval.</p>
+                <button type="submit" class="btn btn--primary" [disabled]="reviewForm.invalid || !draft.rating || saving()">Submit review</button>
+              </form>
+            }
+            @case ('ALREADY_REVIEWED') {
+              <p class="muted">
+                @switch (eligibility()?.reviewStatus) {
+                  @case ('PENDING') { Thanks! Your review is waiting for staff approval. }
+                  @case ('APPROVED') { Thanks! Your review is published. }
+                  @default { You have already reviewed this product. }
+                }
+              </p>
+            }
+            @case ('NOT_PURCHASED') {
+              <p class="muted">Only customers with a confirmed order for this product can review it.</p>
+            }
+            @default {
+              <p class="muted"><a [routerLink]="'/account/login'" [queryParams]="{ returnUrl: returnUrl() }">Sign in</a>
+                to review a product you have bought.</p>
+            }
+          }
+          @if (reviewError()) { <p class="alert alert--danger" role="alert">{{ reviewError() }}</p> }
+        </div>
+      </div>
+
+      <div class="review-list">
+        @for (review of reviews(); track review.id) {
+          <article class="review" animate.enter="fx-rise-in">
+            <header>
+              <span class="stars stars--sm" [attr.aria-label]="review.rating + ' out of 5 stars'">
+                <span class="stars-base">★★★★★</span>
+                <span class="stars-fill" [style.inline-size.%]="review.rating * 20">★★★★★</span>
+              </span>
+              <h3>{{ review.title }}</h3>
+            </header>
+            <p class="preserve">{{ review.body }}</p>
+            <footer class="muted">
+              {{ review.authorName }} · <span class="verified">Verified purchase</span> ·
+              <time [attr.datetime]="review.createdAt">{{ review.createdAt | date:'mediumDate' }}</time>
+            </footer>
+          </article>
+        } @empty {
+          <p class="muted empty">No reviews yet. Customers who buy this product can share their experience here.</p>
+        }
+        @if (reviewsCursor()) {
+          <button type="button" class="btn" (click)="moreReviews()">Show more reviews</button>
+        }
+      </div>
+    </div>
+  </section>
+
+  @if (alsoBought().length) {
+    <section class="rail-section" aria-labelledby="also-heading">
+      <h2 id="also-heading">Customers also bought</h2>
+      <div class="rail">
+        @for (item of alsoBought(); track item.id) { <app-product-tile [product]="item" [channel]="channel()" /> }
+      </div>
+    </section>
+  }
+
+  @if (similar().length) {
+    <section class="rail-section" aria-labelledby="similar-heading">
+      <h2 id="similar-heading">Similar products</h2>
+      <div class="rail">
+        @for (item of similar(); track item.id) { <app-product-tile [product]="item" [channel]="channel()" /> }
+      </div>
+    </section>
+  }
+
+  @if (device.isPhone()) {
+    <div class="buy-bar" animate.enter="fx-rise-in">
+      @if (channel() === 'CORPORATE') {
+        <span class="buy-bar-label">Contact us for a quote</span>
+        <button type="button" class="btn btn--primary" (click)="requestQuote()">Request a quote</button>
+      } @else {
+        <span class="buy-bar-price">
+          @if (price(); as amount) { <strong class="u-mono" translate="no">KWD {{ amount }}</strong> }
+          <small [class.out]="!p.inStock">{{ p.inStock ? 'In stock' : 'Out of stock' }}</small>
+        </span>
+        <button type="button" class="btn btn--primary" (click)="addToCart()" [disabled]="!p.inStock || saving() || !price()">
+          Add to cart</button>
+      }
+    </div>
+  }
+} @else if (error()) {
+  <p class="alert alert--danger" role="alert">{{ error() }}</p>
+}

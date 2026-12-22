@@ -1,0 +1,98 @@
+<header class="m-header">
+  <button type="button" class="icon-button" (click)="menuOpen.set(true)" aria-label="Open menu"
+          [attr.aria-expanded]="menuOpen()" aria-controls="mobile-menu">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </svg>
+  </button>
+  <a class="brand" routerLink="/">EuroLine</a>
+  @if (admin()) {
+    <span class="section">{{ sectionTitle() }}</span>
+  } @else {
+    <button type="button" class="icon-button" (click)="openSearch()" aria-label="Search the catalog">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>
+      </svg>
+    </button>
+  }
+</header>
+
+@if (menuOpen()) {
+  <div class="scrim" (click)="menuOpen.set(false)" aria-hidden="true" animate.enter="fx-fade-in" animate.leave="fx-fade-out"></div>
+  <nav id="mobile-menu" class="menu" aria-label="Menu" animate.enter="menu-in" animate.leave="menu-out"
+       (keydown.escape)="menuOpen.set(false)">
+    <div class="menu-head">
+      <span class="brand">EuroLine</span>
+      <button type="button" class="icon-button" (click)="menuOpen.set(false)" aria-label="Close menu">✕</button>
+    </div>
+
+    @if (admin()) {
+      <p class="menu-label">Staff</p>
+      @for (section of staff.sections(); track section.path) {
+        <a class="menu-item" [routerLink]="section.path" routerLinkActive="active"
+           [routerLinkActiveOptions]="{ exact: section.path === '/admin' }">{{ section.label }}</a>
+      }
+      <a class="menu-item" routerLink="/">View storefront</a>
+      <button type="button" class="menu-item" (click)="signOut()">Sign out</button>
+    } @else {
+      <a class="menu-item" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Shop</a>
+      <button type="button" class="menu-item" (click)="openSearch()">Search</button>
+      <button type="button" class="menu-item" (click)="openCart()">
+        Cart @if (cart.count()) { <span class="count u-mono">{{ cart.count() }}</span> }</button>
+      @if (customer.profile()) {
+        <a class="menu-item" routerLink="/account" routerLinkActive="active">My account</a>
+      } @else {
+        <a class="menu-item" routerLink="/account/login">Sign in</a>
+      }
+    }
+
+    <p class="menu-label">Settings</p>
+    <button type="button" class="menu-item" translate="no" (click)="toggleLanguage()"
+            [attr.lang]="translator.language === 'en' ? 'ar' : 'en'">
+      {{ translator.language === 'en' ? 'العربية' : 'English' }}</button>
+    @if (device.canSwitchView()) {
+      <button type="button" class="menu-item" (click)="desktopSite()">Desktop site</button>
+    }
+    @if (!admin()) {
+      <a class="menu-item subtle" routerLink="/admin">Staff portal</a>
+    }
+  </nav>
+}
+
+@if (!admin()) {
+  <nav class="tabs" aria-label="Primary">
+    <a class="tab" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>
+      </svg>
+      <span>Home</span>
+    </a>
+    <button type="button" class="tab" [class.active]="cart.open()" (click)="openCart()"
+            [attr.aria-label]="'Open cart, ' + cart.count() + ' items'">
+      <span class="icon-wrap">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M5 7h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9zM9 7V6a3 3 0 0 1 6 0v1"/>
+        </svg>
+        @if (cart.count()) {
+          @for (count of [cart.count()]; track count) { <span class="badge u-mono" animate.enter="badge-pop">{{ count }}</span> }
+        }
+      </span>
+      <span>Cart</span>
+    </button>
+    @if (customer.profile()) {
+      <a class="tab" routerLink="/account" routerLinkActive="active">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/>
+        </svg>
+        <span>Account</span>
+      </a>
+    } @else {
+      <button type="button" class="tab" (click)="openSearch()">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>
+        </svg>
+        <span>Search</span>
+      </button>
+    }
+  </nav>
+}

@@ -39,9 +39,9 @@ interface StockPage { items: StockItem[]; nextCursor: string | null }
                   <span class="available" [style.inline-size.%]="share(item.available, item.onHand)"></span>
                 </div>
               </td>
-              <td class="num u-mono">{{ item.onHand }}</td>
-              <td class="num u-mono">{{ item.reserved }}</td>
-              <td class="num u-mono" [class.low]="item.available <= 2">{{ item.available }}</td>
+              <td class="num u-mono" data-label="On hand">{{ item.onHand }}</td>
+              <td class="num u-mono" data-label="Reserved">{{ item.reserved }}</td>
+              <td class="num u-mono" data-label="Available" [class.low]="item.available <= 2">{{ item.available }}</td>
               <td class="end">
                 @if (editing() !== item.productId) {
                   <button type="button" class="btn btn--ghost" (click)="start(item.productId)">Adjust</button>
@@ -78,7 +78,7 @@ interface StockPage { items: StockItem[]; nextCursor: string | null }
       <button type="button" class="btn more" [disabled]="loading()" (click)="load(cursor() ?? undefined)">Load more</button>
     }
   `,
-  styleUrl: './admin-table.scss',
+  styleUrls: ['./admin-table.scss', './admin-table.device.scss'],
 })export class Inventory implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly csrf = inject(Csrf);

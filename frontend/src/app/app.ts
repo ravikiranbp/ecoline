@@ -9,9 +9,12 @@ import { CartStore } from './cart/cart-store';
 import { StaffSession } from './core/staff-session';
 import { PageTranslator } from './core/i18n/page-translator';
 import { ToastHost } from './core/toast';
+import { DeviceService } from './core/device';
+import { MobileNav } from './core/mobile-nav';
+import { CustomerSession } from './customer/customer-session';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer, ToastHost],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer, ToastHost, MobileNav],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -20,6 +23,8 @@ export class App implements OnInit {
   protected readonly router = inject(Router);
   protected readonly cart = inject(CartStore);
   protected readonly staff = inject(StaffSession);
+  protected readonly device = inject(DeviceService);
+  private readonly customer = inject(CustomerSession);
   private readonly staffApi = inject(StaffApi);
   protected readonly translator = inject(PageTranslator);
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -32,6 +37,7 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.cart.refresh().catch(() => undefined);
+    void this.customer.refresh();
     this.translator.start(this.host.nativeElement.ownerDocument.body);
   }
 

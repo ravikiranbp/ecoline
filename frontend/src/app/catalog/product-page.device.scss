@@ -1,0 +1,107 @@
+// Product page calibration for touch devices. Desktop styles live in product-page.scss.
+$phone: "[data-device='phone']";
+$tablet: "[data-device='tablet']";
+
+:host-context(#{$tablet}) {
+  .thumb { inline-size: 5.5rem; }
+  .cta .btn { min-block-size: 48px; }
+  .star-input label { font-size: 2rem; padding-inline: 0.1rem; }
+}
+
+:host-context(#{$phone}) {
+  // Leave room for the sticky buy bar that sits above the tab bar.
+  padding-block-end: 4.5rem;
+
+  .crumbs { margin-block-end: 0.75rem; font-size: 0.8rem; }
+  .crumbs .current { max-inline-size: 18ch; }
+
+  .hero { grid-template-columns: 1fr; gap: 1rem; margin-block-end: 1rem; }
+  .gallery { position: static; margin-inline: -0.85rem; }
+
+  // Swipeable full-bleed gallery.
+  .swipe {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: inline mandatory;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar { display: none; }
+  }
+
+  .slide {
+    flex: 0 0 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 0;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+
+    img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+  }
+
+  .dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+
+    span {
+      inline-size: 6px;
+      block-size: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--border-strong);
+      transition: inline-size var(--duration-base) var(--ease-out), background var(--duration-base) var(--ease-out);
+    }
+    span.on { inline-size: 18px; background: var(--accent-coral); }
+  }
+
+  .buy-box {
+    gap: 0.6rem;
+    padding: 1rem;
+    border-block-start-width: 1px;
+
+    h1 { font-size: 1.4rem; }
+  }
+
+  // The sticky buy bar replaces the in-page buttons.
+  .buy-box .cta { display: none; }
+  .price-block .price { font-size: 1.75rem; }
+
+  .panel { padding: 1rem; border-radius: var(--radius-md); }
+  .spec-table div { grid-template-columns: 1fr; gap: 0.15rem; }
+  .reviews-grid { grid-template-columns: 1fr; gap: 1.25rem; }
+  .summary .average { font-size: 2.5rem; }
+  .star-input label { padding-inline: 0.15rem; font-size: 2.1rem; }
+
+  .rail-section { margin-block: 1.5rem; }
+  .rail { grid-auto-columns: 42vw; margin-inline: -0.85rem; padding-inline: 0.85rem; scroll-padding-inline: 0.85rem; }
+
+  .buy-bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: calc(56px + env(safe-area-inset-bottom));
+    z-index: calc(var(--z-header) - 1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.6rem;
+    padding-inline: max(0.85rem, env(safe-area-inset-left)) max(0.85rem, env(safe-area-inset-right));
+    border-block-start: 1px solid var(--border-hairline);
+    background: rgba(25, 25, 27, 0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+
+    .btn { flex: 0 1 12rem; min-block-size: 48px; }
+  }
+
+  .buy-bar-price {
+    display: grid;
+    line-height: 1.2;
+
+    strong { font-size: 1.15rem; }
+    small { color: var(--status-ok); font-size: 0.75rem; }
+    small.out { color: var(--status-danger); }
+  }
+
+  .buy-bar-label { color: var(--text-secondary); font-size: 0.85rem; }
+}

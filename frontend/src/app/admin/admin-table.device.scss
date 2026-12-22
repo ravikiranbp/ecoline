@@ -1,0 +1,76 @@
+// Admin tables on touch devices. Desktop styles live in admin-table.scss.
+$phone: "[data-device='phone']";
+$tablet: "[data-device='tablet']";
+
+:host-context(#{$tablet}) {
+  td, th { padding-block: 0.85rem; }
+  .btn { min-block-size: 44px; }
+  .layout.has-detail { grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.9fr); }
+}
+
+:host-context(#{$phone}) {
+  .layout.has-detail { grid-template-columns: 1fr; }
+
+  // Rows become cards: the first cell is the title, the rest are labelled values, actions span the card.
+  .table-wrap { border-radius: var(--radius-md); }
+  table, tbody, tr, td { display: block; }
+  thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.85rem 1rem;
+    border-block-start: 1px solid var(--border-hairline);
+  }
+
+  tbody tr:first-child { border-block-start: 0; }
+
+  td { padding: 0; border: 0; text-align: start; }
+  td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  td.end { grid-column: 1 / -1; text-align: start; }
+  td.end .btn { inline-size: 100%; }
+
+  td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 0.15rem;
+    color: var(--text-muted);
+    font-family: var(--font-body, inherit);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  tr.active { box-shadow: inset 3px 0 0 var(--accent-coral); }
+  tr.editor { display: block; }
+
+  // Inventory adjustment form stacks.
+  form { flex-direction: column; align-items: stretch; }
+  .stepper { justify-content: space-between; }
+  .stepper input { flex: 1; inline-size: auto; }
+  .stepper .btn { min-inline-size: 48px; min-block-size: 48px; }
+  form .btn { min-block-size: 48px; }
+
+  // Order detail: full-screen sheet.
+  .detail {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-drawer);
+    overflow-y: auto;
+    padding-block: calc(1rem + env(safe-area-inset-top)) calc(1.5rem + env(safe-area-inset-bottom));
+    padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    border: 0;
+    border-radius: 0;
+    animation: detail-sheet-in var(--duration-slow) var(--ease-out) backwards;
+  }
+
+  .detail-head { position: sticky; inset-block-start: calc(-1rem - env(safe-area-inset-top)); z-index: 1; padding-block: 0.5rem; background: var(--bg-surface); }
+  .close { inline-size: 44px; block-size: 44px; }
+  .actions .btn, .row .btn { min-block-size: 48px; }
+  .actions .btn { flex: 1; }
+  .facts div { grid-template-columns: 1fr; gap: 0.1rem; }
+  .more { inline-size: 100%; min-block-size: 48px; }
+}
+
+@keyframes detail-sheet-in { from { transform: translateY(calc(100% * var(--motion))); } }

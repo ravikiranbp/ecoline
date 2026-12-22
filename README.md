@@ -147,6 +147,44 @@ Checkout attempts with a valid CSRF token are limited to 10 per client IP in a r
 
 **Before public checkout:** staff must create payment links that expire no later than the reservation deadline and verify late payments manually; the application cannot expire external links or verify payment. The current 30-minute and 24-hour reservation defaults remain in effect until the client specifies other durations. The initial customer receipt shows the initial deadline; staff must communicate the updated deadline when a link is sent. The future notification worker must prevent stale or in-flight order-created messages from being delivered after cancellation. Confirm privacy, inquiry, cart, notification and backup policies and legal holds. Test concurrency and stock-cache revision contention under production-like load. The current inventory cache revision is a shared database lock during stock mutations. External Manager.io sales still need a shared allocation process; eventual sync alone cannot prevent overselling across systems.
 
+## Phone, tablet and desktop layouts
+
+The frontend adapts its layout to the type of device. `DeviceService` (`frontend/src/app/core/device.ts`) sorts each device into one of three classes:
+- **Phone:** a touch screen whose shorter side is under 600 px.
+- **Tablet:** a touch screen whose shorter side is 600–1100 px.
+- **Desktop:** everything else.
+
+It checks touch versus mouse input and the physical screen size, not the user-agent string. Phones stay phones in landscape, iPads are recognised, and a narrow desktop browser window stays desktop. The class is written to `<html data-device="phone|tablet|desktop">`. No cookie is set.
+
+- **Desktop** keeps the existing layout unchanged.
+- **Phone** (storefront and staff pages):
+  - a compact top bar with a menu button
+  - a bottom tab bar on storefront pages: Home, Cart, and Account (signed-in customers) or Search (guests)
+  - scrolling category chips and a two-column product grid
+  - a swipeable product gallery with a sticky "Add to cart" bar
+  - the cart and search open as bottom sheets
+  - staff tables become cards, and the order detail opens as a full-screen sheet
+- **Tablet:** the desktop layout with 44 px tap targets, a collapsible category drawer, and no hover-only features.
+- **Desktop site switch:** phones and tablets can switch to the desktop layout from the menu or the footer, and back with "Switch to mobile site". The choice is stored in `localStorage` (`euroline.view`).
+
+Device-specific styles live in `*.device.scss` files next to each component and in `src/styles/_device.scss`. They apply only under `[data-device='phone' | 'tablet']`.
+## Product pages, reviews and recommendations
+
+Each storefront product has its own page at `/products/{id}` (add `?channel=corporate` for the corporate view). The page shows an image gallery, the price and stock, add-to-cart (or a quote request for corporate), the overview, a specification table, ratings and reviews, "Customers also bought" and "Similar products". Admin catalog pages keep the in-place edit dialog.
+
+**Reviews** live in the `reviews` module (`product_reviews` table, migration `V29`):
+- Only signed-in customers with a **confirmed** order containing the product can review it, once per product. The ordering module provides this check through `PurchaseHistory`.
+- Every review starts as `PENDING` and stays hidden until an ADMIN or MANAGER approves it at `/admin/reviews`. Approvals and rejections are written to `audit_logs`.
+- Public reviews show only the first name and last initial.
+- Endpoints:
+  - `GET /api/products/{id}/reviews` returns approved reviews and the rating summary.
+  - `GET /api/customer/reviews/eligibility?productId=` tells the page whether the shopper can review.
+  - `POST /api/customer/reviews` submits a review (customer session and CSRF required).
+  - `GET /api/admin/reviews?status=` lists reviews for staff.
+  - `POST /api/admin/reviews/{id}/approve|reject` records the staff decision.
+- No sample reviews are seeded.
+
+**"Customers also bought"** (`GET /api/products/{id}/also-bought`) lists products that most often appear in the same confirmed orders. The section is hidden until order history exists. **"Similar products"** come from the same category.
 ## WhatsApp notifications
 
 `WHATSAPP_PROVIDER` selects the `NotificationProvider`: `DISABLED` (default; nothing is sent and the worker is idle), `MOCK` (development; logs a masked summary and marks messages accepted without contacting WhatsApp) or `CLOUD_API` (WhatsApp Business Cloud API through a declarative `@HttpExchange` client). `CLOUD_API` refuses to start unless `WHATSAPP_API_VERSION` (e.g. `v23.0`), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_TEMPLATE_LANGUAGE`, `WHATSAPP_CUSTOMER_ORDER_TEMPLATE`, `WHATSAPP_STAFF_ORDER_TEMPLATE` and `STAFF_WHATSAPP_NUMBER` are set. Supply them through the environment or a secret store; never commit them. `WHATSAPP_DEFAULT_COUNTRY_CODE` (default `965`) is added to 8-digit local numbers; numbers starting with `+` or `00` keep their own country code.

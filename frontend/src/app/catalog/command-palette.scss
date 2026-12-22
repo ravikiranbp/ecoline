@@ -136,5 +136,36 @@ kbd {
   font-size: 0.7rem;
   text-align: center;
 }
+.cancel { display: none; }
 
+// Phone: full-height sheet sliding up from the bottom; keyboard hints are hidden.
+:host-context([data-device='phone']) {
+  .palette {
+    inset-block: calc(0.5rem + env(safe-area-inset-top)) 0;
+    inline-size: 100%;
+    border-radius: 20px 20px 0 0;
+    border-block-end: 0;
+    animation: palette-sheet-in var(--duration-slow) var(--ease-out) backwards;
+  }
 
+  .field { padding-block: 0.75rem; }
+  .field input { font-size: 16px; }
+  kbd, footer { display: none; }
+
+  .cancel {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--accent-coral);
+    font: inherit;
+    font-weight: 600;
+  }
+
+  ul { max-block-size: calc(100dvh - 7rem - env(safe-area-inset-top)); }
+  li { min-block-size: 52px; }
+}
+
+@keyframes palette-sheet-in { from { transform: translateY(calc(100% * var(--motion))); } }

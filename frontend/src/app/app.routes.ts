@@ -11,6 +11,10 @@ export const routes: Routes = [
     loadComponent: () => import('./cart/cart').then((module) => module.CartPage),
   },
   {
+    path: 'products/:id',
+    loadComponent: () => import('./catalog/product-page').then((module) => module.ProductPage),
+  },
+  {
     path: 'account/login',
     loadComponent: () => import('./customer/login').then((module) => module.CustomerLogin),
   },
@@ -47,6 +51,11 @@ export const routes: Routes = [
     path: 'admin/notifications',
     canActivate: [staffGuard('ADMIN', 'MANAGER')],
     loadComponent: () => import('./admin/notifications').then((module) => module.Notifications),
+  },
+  {
+    path: 'admin/reviews',
+    canActivate: [staffGuard('ADMIN', 'MANAGER')],
+    loadComponent: () => import('./admin/review-moderation').then((module) => module.ReviewModeration),
   },
   {
     path: 'admin/catalog',

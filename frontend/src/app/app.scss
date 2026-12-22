@@ -4,9 +4,10 @@
   position: sticky;
   inset-block-start: 0;
   z-index: var(--z-header);
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 36rem) 1fr;
   align-items: center;
-  gap: 1rem;
+  gap: 1.25rem;
   padding-block: 0.9rem;
   padding-inline: clamp(1rem, 4vw, 3rem);
   border-block-end: 1px solid var(--border-hairline);
@@ -41,19 +42,31 @@
   &:hover { color: var(--text-primary); }
 }
 
-.site-header > span {
+.brand-group {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  grid-column: 1;
+
+  .brand { flex: none; }
+}
+
+.tagline {
+  overflow: hidden;
   color: var(--text-muted);
   font-size: 0.85rem;
   white-space: nowrap;
+  text-overflow: ellipsis;
 
-  @media (max-width: 1180px) { display: none; }
+  @media (max-width: 1280px) { display: none; }
 }
 
 .site-nav {
   display: flex;
   align-items: center;
+  grid-column: 3;
+  justify-self: end;
   gap: 1rem;
-  margin-inline-start: auto;
   white-space: nowrap;
 
   > a {
@@ -67,8 +80,7 @@
 .admin-link { color: var(--text-secondary); }
 
 .cart-button,
-.language-toggle,
-.search-button {
+.language-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -90,21 +102,64 @@
 
 .language-toggle { color: var(--text-secondary); }
 
-.search-button {
-  color: var(--text-secondary);
+// Centred search field (opens the command palette).
+.search-field {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  inline-size: 100%;
+  min-block-size: 2.6rem;
+  padding-block: 0.45rem;
+  padding-inline: 1rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(17, 17, 19, 0.6);
+  color: var(--text-muted);
+  font: inherit;
+  text-align: start;
+  cursor: text;
+  box-shadow: var(--highlight-inset);
+  transition: var(--transition-interactive);
+
+  svg { flex: none; color: var(--text-secondary); }
+
+  .search-placeholder {
+    flex: 1;
+    overflow: hidden;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 
   kbd {
-    padding-inline: 0.3rem;
+    flex: none;
+    padding-block: 0.1rem;
+    padding-inline: 0.4rem;
     border: 1px solid var(--border-strong);
-    border-radius: 4px;
+    border-radius: 6px;
     background: var(--bg-void);
+    color: var(--text-secondary);
     font-family: var(--font-mono);
     font-size: 0.68rem;
   }
 
-  @media (max-width: 560px) { kbd { display: none; } }
+  &:hover {
+    border-color: var(--accent-coral);
+    background: rgba(17, 17, 19, 0.85);
+    color: var(--text-secondary);
+  }
+
+  &:focus-visible { outline: none; border-color: var(--accent-coral); box-shadow: 0 0 0 3px var(--accent-coral-subtle); }
 }
 
+// Narrow screens: brand and actions on the first row, full-width search below.
+@media (max-width: 900px) {
+  .site-header { grid-template-columns: 1fr auto; row-gap: 0.65rem; }
+  .site-nav { grid-column: 2; grid-row: 1; gap: 0.6rem; }
+  .search-field { grid-column: 1 / -1; grid-row: 2; }
+  .search-field kbd { display: none; }
+}
 // Cart count chip (scoped to the shell; the global .badge primitive is separate).
 .cart-button .badge {
   min-inline-size: 1.35rem;
@@ -161,6 +216,29 @@
   }
 }
 
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  max-inline-size: 80rem;
+  margin-inline: auto;
+  padding-block: 1.5rem 2rem;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  border-block-start: 1px solid var(--border-hairline);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+
+  .staff-portal {
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: var(--transition-interactive);
+
+    &:hover { color: var(--accent-coral); }
+  }
+}
+
 main {
   max-inline-size: 80rem;
   margin-inline: auto;
@@ -189,3 +267,37 @@ main {
     cursor: pointer;
   }
 }
+.footer-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+
+.view-switch {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover { color: var(--accent-coral); }
+}
+
+// Shown on a phone or tablet that is viewing the desktop site.
+.mobile-site-pill {
+  position: fixed;
+  inset-block-end: 1.25rem;
+  inset-inline-start: 50%;
+  z-index: var(--z-header);
+  translate: -50% 0;
+  padding: 1rem 2rem;
+  border: 1px solid var(--accent-coral);
+  border-radius: var(--radius-pill);
+  background: rgba(25, 25, 27, 0.92);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1.6rem;
+  font-weight: 600;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 50%);
+  cursor: pointer;
+}
+
+:host-context([dir='rtl']) .mobile-site-pill { translate: 50% 0; }

@@ -35,6 +35,15 @@ public class CustomerIdentity {
         return optional(token).orElseThrow(CustomerIdentity::expired);
     }
 
+    /** Public reviewer name: first name plus last initial (e.g. "Ravi K."), never the full name or contact details. */
+    public String publicName(UUID customerId) {
+        var name = jdbc.queryForObject("select display_name from customer_accounts where id = ?", String.class, customerId);
+        var parts = name == null ? new String[0] : name.trim().split("\\s+");
+        if (parts.length == 0 || parts[0].isEmpty()) return "Customer";
+        var first = parts[0].length() > 40 ? parts[0].substring(0, 40) : parts[0];
+        return parts.length > 1 ? first + " " + parts[parts.length - 1].substring(0, 1).toUpperCase() + "." : first;
+    }
+
     static byte[] hash(String value) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
