@@ -9,6 +9,7 @@
 #   SAMPLE_DATA=true          seed the 60 demo products (default true)
 #   IMAGE_DIR=<folder>        local image storage (default: ~/euroline-images)
 #   OPEN_BROWSER=true         open the store when ready (default true)
+#   ALLOWED_HOSTS=<hosts>     extra hostnames the frontend answers, e.g. .trycloudflare.com for a demo tunnel
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +17,7 @@ RUN_DIR="$ROOT/.run"
 mkdir -p "$RUN_DIR"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 
@@ -233,7 +234,14 @@ if [[ ! -f "$ROOT/frontend/node_modules/@angular/cli/package.json" || ! -f "$INS
     || { tail -n 40 "$RUN_DIR/frontend-install.log" >&2; fail "npm ci failed (see .run/frontend-install.log)."; }
 fi
 info "Starting the frontend (first compile can take a few minutes)..."
-(cd "$ROOT/frontend" && NG_CLI_ANALYTICS=false exec npm start -- --port 4200) >"$RUN_DIR/frontend.log" 2>&1 &
+SERVE_ARGS=(--port 4200)
+# Comma-separated list; a leading dot allows all subdomains (see docs/demo-tunnel.md).
+if [[ -n "${ALLOWED_HOSTS:-}" ]]; then
+  IFS=',' read -r -a hosts <<<"$ALLOWED_HOSTS"
+  for host in "${hosts[@]}"; do SERVE_ARGS+=(--allowed-hosts "$host"); done
+  info "Frontend also answers: $ALLOWED_HOSTS"
+fi
+(cd "$ROOT/frontend" && NG_CLI_ANALYTICS=false exec npm start -- "${SERVE_ARGS[@]}") >"$RUN_DIR/frontend.log" 2>&1 &
 PIDS+=("$!")
 wait_for_url "$FRONTEND_URL" "Frontend" 600 "$RUN_DIR/frontend.log" "$!"
 ok "Frontend is running."
