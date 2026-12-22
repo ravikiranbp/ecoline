@@ -34,6 +34,9 @@ store:
     sent-link-reservation: ${SENT_LINK_RESERVATION:24h}
     # Public store WhatsApp number (international digits, no +) for the post-checkout "Message us" link.
     store-whatsapp-number: ${STORE_WHATSAPP_NUMBER:}
+  inventory:
+    # Sellable units at or below which a product counts as "low stock" (products can set their own level).
+    low-stock-threshold: ${INVENTORY_LOW_STOCK_THRESHOLD:3}
   corporate:
     whatsapp-number: ${CORPORATE_WHATSAPP_NUMBER:}
   manager:

@@ -48,13 +48,15 @@ describe('Retail cart', () => {
       providers: [provideRouter([]), { provide: CartApi, useValue: api }, { provide: CustomerApi, useValue: guestCustomer }],
     });
     const component = TestBed.createComponent(CartPage).componentInstance;
-    component.checkoutDetails = {
-      name: 'Buyer', phone: '+96512345678', email: '', address: 'Kuwait City', notes: '', whatsappConsent: true,
+    const details = {
+      name: 'Buyer', phone: '+96512345678', email: null, notes: '', whatsappConsent: true,
+      delivery: { area: 'Salmiya', block: '10', street: '5', avenue: '', house: '12', floor: '', flat: '', directions: '',
+        latitude: null, longitude: null },
     };
     sessionStorage.removeItem('euroline-checkout-cart-retry');
-    await component.checkout('cart-retry', '123.450', 'quote');
+    await component.checkout('cart-retry', '123.450', 'quote', details);
     expect(component.error()).toContain('Cannot reach');
-    await component.checkout('cart-retry', '123.450', 'quote');
+    await component.checkout('cart-retry', '123.450', 'quote', details);
     expect(api.checkout.mock.calls[0][1]).toBe(api.checkout.mock.calls[1][1]);
     expect(component.receipt()?.orderNumber).toBe('EL-1');
     expect(sessionStorage.getItem('euroline-checkout-cart-retry')).toBeNull();

@@ -322,11 +322,11 @@
           }
           <form #inquiryForm="ngForm" (ngSubmit)="sendInquiry(product)">
             <label for="inquiry-name">Name</label>
-            <input id="inquiry-name" name="name" [(ngModel)]="inquiry.name" required maxlength="200">
+            <input id="inquiry-name" name="name" [(ngModel)]="inquiry.name" required maxlength="200" autocomplete="name">
             <label for="inquiry-phone">Phone</label>
-            <input id="inquiry-phone" name="phone" type="tel" [(ngModel)]="inquiry.phone" required maxlength="30">
+            <input id="inquiry-phone" name="phone" type="tel" [(ngModel)]="inquiry.phone" required maxlength="40" autocomplete="tel" inputmode="tel" dir="ltr">
             <label for="inquiry-email">Email (optional)</label>
-            <input id="inquiry-email" name="email" type="email" email [(ngModel)]="inquiry.email" maxlength="254">
+            <input id="inquiry-email" name="email" type="email" email [(ngModel)]="inquiry.email" maxlength="254" autocomplete="email" inputmode="email" dir="ltr">
             <label for="inquiry-message">Message</label>
             <textarea id="inquiry-message" name="message" [(ngModel)]="inquiry.message" required maxlength="2000"></textarea>
             <div class="honeypot" aria-hidden="true">

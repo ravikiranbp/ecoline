@@ -2,3 +2,8 @@
 @use 'styles/base';
 @use 'styles/components';
 @use 'styles/device';
+
+// Order address: one line per part, plus the shared-location map link.
+.addr-line { display: block; }
+.addr-map { display: inline-block; margin-block-start: 0.3rem; color: var(--accent-coral); font-weight: 600; }
+

@@ -1,13 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LowercaseInput } from '../shared/lowercase-input';
 import { Router } from '@angular/router';
 import { StaffApi, StaffRole, StaffUser, errorMessage } from './staff-api';
 import { StaffSession } from '../core/staff-session';
 
 @Component({
   selector: 'app-staff',
-  imports: [FormsModule],
+  imports: [FormsModule, LowercaseInput],
   templateUrl: './staff.html',
   styleUrl: './staff.scss',
 })

@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LowercaseInput } from '../shared/lowercase-input';
+import { AsciiDigitsInput } from '../shared/ascii-digits';
 import { ActivatedRoute, Router } from '@angular/router';
 import { errorMessage } from '../admin/staff-api';
 import { CartApi } from '../cart/cart-api';
@@ -8,14 +10,14 @@ import { CustomerApi } from './customer-api';
 import { CustomerSession } from './customer-session';
 
 @Component({
-  imports: [FormsModule],
+  imports: [FormsModule, LowercaseInput, AsciiDigitsInput],
   template: `
     <h1>Customer sign in</h1>
     <p>New account registration and password recovery are not available until verification is configured.</p>
     <button type="button" [disabled]="busy()" (click)="continueAsGuest()">Continue as a guest</button>
     <form #form="ngForm" (ngSubmit)="submit()">
       <label for="customer-identifier">Email or mobile number</label>
-      <input id="customer-identifier" name="identifier" [(ngModel)]="identifier"
+      <input id="customer-identifier" name="identifier" appLowercase appAsciiDigits dir="ltr" [(ngModel)]="identifier"
              autocomplete="username" required maxlength="254">
       <label for="customer-password">Password</label>
       <input id="customer-password" name="password" [(ngModel)]="password" type="password"

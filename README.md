@@ -79,6 +79,8 @@ The backend uses database-backed staff credentials, BCrypt, role-based method se
 
 Obtain a token from `GET /api/session/csrf`, submit it in the returned header with form fields `username` and `password` to `POST /api/admin/session`, and obtain a fresh token after login. `DELETE /api/admin/session` requires a CSRF token. ADMIN-only `GET /api/admin/users` accepts `after` and `limit` for cursor pagination; `POST /api/admin/users` creates an account; and `PUT /api/admin/users/{id}` replaces `displayName`, `enabled`, and `roles`, with an optional new `password`. Email is immutable. Updates are audited, cannot remove the last enabled administrator, and revoke the user's sessions.
 
+**Emails are case-insensitive.** Staff and customer emails are stored trimmed and lower-case by database triggers (migrations V34 and V35), so an SQL insert or import with capitals still works. Logins ignore letter case and surrounding spaces, order and inquiry emails are saved in lower case, and every email box in the app converts letters to lower case as you type.
+
 Sessions are persisted in PostgreSQL for use across application instances. Security-sensitive requests recheck the account's version, so an already-loaded session cannot retain an old role after an account update. Provision a separate migration owner and a restricted application database role in production: database administrators can alter audit protections. Review session serialization compatibility before rolling upgrades, and configure login rate limiting and TLS at the deployment boundary.
 
 ## PostgreSQL integration test
@@ -149,11 +151,28 @@ The reference site uses a category drawer with expandable nested groups. Visible
 
 Retail product pages show stock availability. Staff can view `/admin/inventory` and apply positive or negative adjustments with a mandatory reason. ADMIN, MANAGER and ASSOCIATE can also use `GET /api/admin/inventory` and `POST /api/admin/inventory/{productId}/adjustments`. Adjustments lock the inventory row, cannot reduce on-hand stock below reservations, and append inventory-ledger and audit records in the same transaction. These records are protected from modification and deletion by database triggers.
 
+**Finding stock quickly (Inventory page):**
+- **Search** by product name, SKU or brand.
+- **Category** picker with product counts; choosing a category includes its subcategories.
+- **Filter chips with counts:** All, Out of stock, Low stock, In stock, Reserved for orders, Held back from website, Inactive products. Stock levels use what the website can sell (on hand − reserved − held back) and count active products only.
+- **Sort:** category then name (default, with a heading per category), name, fewest or most units, recently changed.
+- **Low-stock level:** store-wide default `INVENTORY_LOW_STOCK_THRESHOLD` (3 units); ADMIN and MANAGER can set a level per product (`PUT /api/admin/inventory/{id}/low-stock-threshold`, audited, migration V37).
+- Search, category, filter and sort stay in the URL, so links such as `/admin/inventory?filter=LOW` work; the dashboard's **Stock alerts** panel links to them.
+- API: `GET /api/admin/inventory?search=&categoryId=&filter=&sort=&after=` (50 per page, `total` included) and `GET /api/admin/inventory/summary?search=&categoryId=` for the counts.
+
+**Orders page:** newest first, with customer name and phone in the list; search by order number, customer name, phone digits (Arabic digits accepted) or email; status chips with counts (including **Needs action** = awaiting link or payment); **Assigned to me**. Filters stay in the URL and the dashboard tiles open the matching filtered list.
+
 Retail guests can add products, change quantities and remove them at `/cart`. Each browser receives a random HttpOnly cart cookie; the database stores only its hash. Cart endpoints require CSRF protection for writes. Quantities are checked against available stock on each addition or update, and prices are recalculated from retail tiers. A cart does **not** reserve stock or guarantee availability. Guest cart cookies are session cookies; guest cart database cleanup is not yet implemented.
 
 ## Retail checkout and orders
 
-The cart's **Pay via Link** form requires the customer's name, phone, delivery address and explicit consent to order-related WhatsApp messages; email and notes are optional. `POST /api/carts/{id}/checkout` requires the guest cart cookie or owning customer session, a CSRF token and a UUID `Idempotency-Key` header. Retrying the same authorized cart, key and details returns the existing order; reusing the key with different details returns a conflict. While a response is uncertain, the browser retains the cart ID and key in session storage, without customer details. On reload it attempts to recover the receipt with the same authorization and key.
+**Checkout form (shopper-friendly input):**
+- **Phone numbers in any format:** the box starts with `+965 ` (editable). Spaces, dashes, brackets, `00965`/`965` prefixes and Arabic digits (٩٩٩٩١٢٣٤) are accepted; the server stores the number as `+96599991234` (`com.store.common.PhoneNumbers`, also used for corporate inquiries and customer login). Numbers outside Kuwait need their country code.
+- **Kuwait address:** Area (type-to-search in English or Arabic from the list in `frontend/src/app/shared/kuwait-areas.ts`; other text is allowed), Block, Street, Avenue (optional), House/building, Floor and Flat (optional), extra directions, and an optional **Share my current location** button. The server builds the readable address text staff see (with a Google Maps link when a location was shared) and keeps the structured parts in `orders.delivery_address` (migration V36). The area list should be reviewed with the client.
+- **Less typing:** browser autofill hints on every field, the number pad for phone and block fields, signed-in customers are pre-filled from their account, and guests can tick **Remember my details on this device** (name, phone, email and address only; stored in the browser, never notes or consent).
+- **Clear errors:** each field is checked when the customer leaves it; on submit the page scrolls to the first problem and lists how many fields need fixing. What was typed is kept if checkout fails, and the button shows **Placing order…** and cannot be pressed twice.
+
+The cart's **Pay via Link** form requires the customer's name, phone, delivery address and explicit consent to order-related WhatsApp messages; email and notes are optional. The API accepts either the structured `delivery` object or a free-text `address`. `POST /api/carts/{id}/checkout` requires the guest cart cookie or owning customer session, a CSRF token and a UUID `Idempotency-Key` header. Retrying the same authorized cart, key and details returns the existing order; reusing the key with different details returns a conflict. While a response is uncertain, the browser retains the cart ID and key in session storage, without customer details. On reload it attempts to recover the receipt with the same authorization and key.
 
 Checkout revalidates the cart quote (`expectedQuote`) and displayed `expectedTotal`, snapshots retail tier prices, checks KWD totals, reserves inventory and creates the order, audit/ledger records, idempotency record and two notification-outbox entries in one transaction. If items or prices change, customers must refresh and review the cart before submitting again. Reservations expire after `AWAITING_LINK_RESERVATION` (default `30m`) and, once staff mark a link sent, `SENT_LINK_RESERVATION` (default `24h`). The duration starts when the respective status begins; changing configuration affects new deadlines, not existing ones. Existing open orders receive a one-time migration grace period of 30 minutes or 24 hours, respectively. A scheduled worker cancels expired orders and releases stock with audit and inventory ledger entries. Staff cannot confirm an expired reservation even if the worker has not run yet. Pending and retrying order-created notifications are cancelled. Confirmation is a staff attestation, not automatic bank verification; it deducts the order quantity from on-hand and reserved stock. Cancellation before confirmation releases the reservation. Returns, refunds and cancellation after confirmation are not implemented.
 
@@ -199,6 +218,8 @@ It checks touch versus mouse input and the physical screen size, not the user-ag
 
 Device-specific styles live in `*.device.scss` files next to each component and in `src/styles/_device.scss`. They apply only under `[data-device='phone' | 'tablet']`.
 ## Search, filters, sorting and popularity
+
+**Forgiving search text** (`SearchText`): Arabic digits become 0–9, accents and Arabic diacritics are ignored, Arabic letter variants are treated alike (أ/إ/آ, ة/ه, ى/ي), and common Arabic shopping words and brand names are translated to the English words used in product names (for example لابتوب → laptop, سماعات → headphone, شاشة ٢٧ → monitor 27, ايفون → iphone). Add more terms to the map in `SearchText.java` as needed.
 
 Storefront search and listing use `GET /api/products` with these parameters:
 - Search and category: `search`, `categoryId`

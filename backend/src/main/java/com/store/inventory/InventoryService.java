@@ -25,13 +25,6 @@ public class InventoryService {
     public record SyncResult(long onHandBefore, long onHandAfter, long reserved, boolean changed, boolean shortage) {}
     public record OrderQuantity(UUID productId, long quantity) {}
     public enum OrderAction { RESERVE, CONFIRM, RELEASE, RECONFIRM }
-    record StockItem(UUID productId, String sku, String name, boolean active,
-                     long onHand, long reserved, long available, long onlineBuffer, String managedBy) {
-        StockItem managedBy(String system) {
-            return new StockItem(productId, sku, name, active, onHand, reserved, available, onlineBuffer, system);
-        }
-    }
-    record StockPage(List<StockItem> items, UUID nextCursor) {}
     private final JdbcTemplate jdbc;
     private final AuditWriter audit;
     private final StaffIdentity identities;
@@ -141,39 +134,6 @@ public class InventoryService {
         }
     }
 
-    @Transactional(readOnly = true)
-    StockPage list(UUID after) {
-        var rows = jdbc.query("""
-                select p.id, p.sku, p.name, p.active, coalesce(i.on_hand_qty, 0), coalesce(i.reserved_qty, 0),
-                       coalesce(i.online_buffer, 0)
-                from products p left join inventory i on i.product_id = p.id
-                where (?::uuid is null or p.id > ?::uuid) order by p.id limit 51
-                """, (rs, row) -> new StockItem(rs.getObject(1, UUID.class), rs.getString(2),
-                rs.getString(3), rs.getBoolean(4), rs.getLong(5), rs.getLong(6),
-                rs.getLong(5) - rs.getLong(6), rs.getLong(7), null), after, after);
-        var page = rows.size() > 50 ? rows.subList(0, 50) : rows;
-        var managed = new HashMap<UUID, String>();
-        var ids = page.stream().map(StockItem::productId).toList();
-        for (var authority : authorities) {
-            for (var id : authority.managedProducts(ids)) managed.putIfAbsent(id, authority.systemName());
-        }
-        var items = page.stream().map(item -> item.managedBy(managed.get(item.productId()))).toList();
-        return new StockPage(items, rows.size() > 50 ? items.getLast().productId() : null);
-    }
-
-    @Transactional(readOnly = true)
-    StockItem item(UUID productId) {
-        var item = jdbc.query("""
-                select p.id, p.sku, p.name, p.active, coalesce(i.on_hand_qty, 0), coalesce(i.reserved_qty, 0),
-                       coalesce(i.online_buffer, 0)
-                from products p left join inventory i on i.product_id = p.id where p.id = ?
-                """, (rs, row) -> new StockItem(rs.getObject(1, UUID.class), rs.getString(2),
-                rs.getString(3), rs.getBoolean(4), rs.getLong(5), rs.getLong(6),
-                rs.getLong(5) - rs.getLong(6), rs.getLong(7), null), productId).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
-        return item.managedBy(stockManagedBy(productId).orElse(null));
-    }
-
     /** Name of the external system that owns this product's stock, if any. */
     @Transactional(readOnly = true)
     public java.util.Optional<String> stockManagedBy(UUID productId) {
@@ -275,7 +235,28 @@ public class InventoryService {
         return buffer;
     }
 
-    private void lockCatalogRevision() {
-        jdbc.queryForObject("select revision from catalog_cache_revision where singleton = true for update", Long.class);
+    /** Product-specific "low stock" level in sellable units; null returns to the store-wide default. */
+    @Transactional
+    Integer setLowStockThreshold(UUID productId, Integer threshold, Authentication authentication) {
+        if (threshold != null && (threshold < 0 || threshold > 1_000_000)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Low-stock level must be between 0 and 1000000");
+        }
+        var actor = identities.actor(authentication);
+        lockCatalogRevision();
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from products where id = ?)",
+                Boolean.class, productId))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found");
+        }
+        jdbc.update("insert into inventory (product_id) values (?) on conflict do nothing", productId);
+        var before = jdbc.query("select low_stock_threshold from inventory where product_id = ? for update",
+                (rs, row) -> (Integer) rs.getObject(1), productId).getFirst();
+        if (java.util.Objects.equals(before, threshold)) return threshold;
+        jdbc.update("update inventory set low_stock_threshold = ?, version = version + 1, updated_at = now() where product_id = ?",
+                threshold, productId);
+        audit.inventoryThresholdChanged(actor.id(), actor.role(), productId, before, threshold);
+        return threshold;
+    }
+
+    private void lockCatalogRevision() {        jdbc.queryForObject("select revision from catalog_cache_revision where singleton = true for update", Long.class);
     }
 }

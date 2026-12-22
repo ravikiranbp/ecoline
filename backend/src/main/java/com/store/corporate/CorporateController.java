@@ -100,7 +100,7 @@ class CorporateController {
     }
 
     record InquiryRequest(@NotNull UUID productId, @NotBlank @Size(max = 200) String name,
-                          @NotBlank @Size(max = 30) @Pattern(regexp = "\\+?[0-9][0-9 ()-]{5,29}") String phone,
+                          @NotBlank @Size(max = 40) String phone,
                           @Email @Size(max = 254) String email, @NotBlank @Size(max = 2000) String message,
                           @Size(max = 200) String website, UUID challengeId,
                           @Size(max = 20) String challengeAnswer) {}

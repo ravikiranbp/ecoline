@@ -98,8 +98,12 @@ class OrderController {
 
     @GetMapping("/api/admin/orders")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ASSOCIATE')")
-    ResponseEntity<OrderService.Page> list(@RequestParam(required = false) UUID after, Authentication authentication) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.list(after, authentication));
+    ResponseEntity<OrderService.Page> list(@RequestParam(defaultValue = "") String search,
+                                           @RequestParam(defaultValue = "ALL") ListFilter status,
+                                           @RequestParam(defaultValue = "false") boolean mine,
+                                           @RequestParam(required = false) String after, Authentication authentication) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(orders.list(search, status, mine, after, authentication));
     }
 
     @GetMapping("/api/admin/orders/stats")
@@ -183,13 +187,25 @@ class OrderController {
     }
 
     record CheckoutRequest(@NotBlank @Size(max = 200) String name,
-                           @NotBlank @Size(max = 30) @Pattern(regexp = "\\+?[0-9][0-9 ()-]{5,29}") String phone,
+                           @NotBlank @Size(max = 40) String phone,
                            @Email @Size(max = 254) String email,
-                           @NotBlank @Size(max = 2000) String address,
+                           @Size(max = 2000) String address,
+                           @jakarta.validation.Valid DeliveryAddress delivery,
                            @Size(max = 2000) String notes,
                            @NotBlank @Pattern(regexp = "(0|[1-9][0-9]{0,8})\\.[0-9]{3}") String expectedTotal,
                            @NotBlank @Pattern(regexp = "[0-9a-f]{64}") String expectedQuote,
                            @NotNull @AssertTrue Boolean whatsappConsent) {}
+    /** Kuwait-style delivery address; latitude/longitude are set when the customer shares their location. */
+    record DeliveryAddress(@NotBlank @Size(max = 80) String area, @NotBlank @Size(max = 20) String block,
+                           @NotBlank @Size(max = 100) String street, @Size(max = 50) String avenue,
+                           @NotBlank @Size(max = 50) String house, @Size(max = 20) String floor,
+                           @Size(max = 20) String flat, @Size(max = 500) String directions,
+                           @jakarta.validation.constraints.DecimalMin("-90") @jakarta.validation.constraints.DecimalMax("90")
+                           java.math.BigDecimal latitude,
+                           @jakarta.validation.constraints.DecimalMin("-180") @jakarta.validation.constraints.DecimalMax("180")
+                           java.math.BigDecimal longitude) {}
+    /** Staff order list filter: OPEN = awaiting a payment link or payment. */
+    enum ListFilter { ALL, OPEN, AWAITING_PAYMENT_LINK, PAYMENT_LINK_SENT, ORDER_CONFIRMED, CANCELLED }
     record Assignment(@NotNull UUID userId) {}
     record PaymentLink(@NotBlank @Size(max = 2048) String url) {}
 }

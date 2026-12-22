@@ -49,7 +49,7 @@ const STATUS: Record<Discount['status'], string> = { RUNNING: 'Running', SCHEDUL
     .label { color: var(--text-secondary); font-size: .85rem; }
     .meta { display: flex; flex-wrap: wrap; gap: .25rem 1rem; color: var(--text-secondary); font-size: .8rem; }
     .actions { display: flex; flex-wrap: wrap; gap: .35rem; }
-    .danger { color: var(--danger, #c0392b); }
+    .danger { color: var(--status-danger); }
     .muted { color: var(--text-secondary); }
   `],
 })

@@ -265,6 +265,14 @@ class PostgresIntegrationTests {
         verifyCustomerAccounts(adminClient, client, productJson);
         verifyLastItemContentionAndNotifications(adminClient, client, productJson);
         verifyDiscovery(adminClient, productJson);
+        // Emails are case-insensitive: raw SQL with capitals is stored lower-case, and login ignores case and spaces.
+        var caseId = UUID.randomUUID();
+        jdbc.update("insert into users (id, email, password_hash, display_name) values (?, ?, 'x', 'Case Test')",
+                caseId, "  Case.Test@EuroLine.Local ");
+        assertEquals("case.test@euroline.local", jdbc.queryForObject("select email from users where id = ?",
+                String.class, caseId));
+        jdbc.update("delete from users where id = ?", caseId);
+        assertNotNull(login(" Admin@Example.TEST ", "admin-test-password"));
         var hideRoot = put(adminClient, "/api/admin/categories/" + rootId,
                 "{\"slug\":\"laptops\",\"name\":\"Laptops\",\"sortOrder\":1,\"active\":false}");
         assertEquals(200, hideRoot.statusCode(), hideRoot.body());
@@ -1053,6 +1061,8 @@ class PostgresIntegrationTests {
         var added = post(shopper, "/api/carts/" + cartId + "/items/" + wirelessId, "{\"quantity\":2}");
         assertEquals(200, added.statusCode(), added.body());
         assertEquals("80.000", mapper.readTree(added.body()).get("total").asText(), "the cart charges the discounted price");
+        verifyFriendlyCheckout(shopper, cartId, wirelessId);
+        verifyStaffLists(adminClient, wirelessId, wiredId);
 
         assertEquals(400, post(adminClient, "/api/admin/discounts", "{\"scope\":\"PRODUCT\",\"productId\":\"" + wirelessId
                 + "\",\"channel\":\"RETAIL\",\"kind\":\"PERCENT\",\"value\":\"150\",\"active\":true}").statusCode());
@@ -1069,6 +1079,86 @@ class PostgresIntegrationTests {
         assertEquals(4, jdbc.queryForObject("select count(*) from audit_logs where entity_type = 'PRICE_DISCOUNT'",
                 Integer.class));
         jdbc.update("delete from price_discounts");
+    }
+
+    /** Arabic-digit phone, structured Kuwait address with shared location, and Arabic search terms. */
+    private void verifyFriendlyCheckout(HttpClient shopper, String cartId, String productId) throws Exception {
+        var mapper = JsonMapper.builder().build();
+        jdbc.update("delete from checkout_rate_limits");
+        var cart = mapper.readTree(get(shopper, "/api/carts/current").body());
+        var tail = ",\"notes\":\"\",\"expectedTotal\":\"" + cart.get("total").asText() + "\",\"expectedQuote\":\""
+                + cart.get("quote").asText() + "\",\"whatsappConsent\":true}";
+        var delivery = "\"delivery\":{\"area\":\"Salmiya\",\"block\":\"10\",\"street\":\"Salem Al-Mubarak\",\"avenue\":\"\","
+                + "\"house\":\"12\",\"floor\":\"2\",\"flat\":\"\",\"directions\":\"White gate\","
+                + "\"latitude\":29.3341234,\"longitude\":48.0762345}";
+        var badPhone = checkout(shopper, cartId, UUID.randomUUID().toString(),
+                "{\"name\":\"Buyer\",\"phone\":\"+965 9999 123\"," + delivery + tail);
+        assertEquals(400, badPhone.statusCode(), badPhone.body());
+        assertTrue(badPhone.body().contains("valid phone number"), badPhone.body());
+        var noAddress = checkout(shopper, cartId, UUID.randomUUID().toString(), "{\"name\":\"Buyer\",\"phone\":\"99991234\"" + tail);
+        assertEquals(400, noAddress.statusCode(), noAddress.body());
+
+        var placed = checkout(shopper, cartId, UUID.randomUUID().toString(),
+                "{\"name\":\"Buyer\",\"phone\":\"+٩٦٥ ٩٩٩٩-١٢٣٤\",\"email\":\"Buyer@Example.COM\"," + delivery + tail);
+        assertEquals(200, placed.statusCode(), placed.body());
+        var orderId = UUID.fromString(mapper.readTree(placed.body()).get("id").asText());
+        var row = jdbc.queryForMap("select customer_phone, customer_email, address, delivery_address::text as delivery "
+                + "from orders where id = ?", orderId);
+        assertEquals("+96599991234", row.get("customer_phone"));
+        assertEquals("buyer@example.com", row.get("customer_email"));
+        assertEquals("Salmiya, Block 10, Street Salem Al-Mubarak, House/Building 12, Floor 2\nDirections: White gate\n"
+                + "Location: https://www.google.com/maps?q=29.334123,48.076235", row.get("address"));
+        assertTrue(row.get("delivery").toString().contains("\"area\": \"Salmiya\""), row.get("delivery").toString());
+
+        var anonymous = HttpClient.newHttpClient();
+        var arabic = get(anonymous, "/api/products?search=" + URLEncoder.encode("سمّاعات", StandardCharsets.UTF_8));
+        assertTrue(mapper.readTree(arabic.body()).get("items").toString().contains(productId), arabic.body());
+    }
+
+    /**
+     * Staff inventory search/filters/low-stock levels and order search/status filters. At this point the wireless
+     * headphones have 3 on hand with 2 reserved by the friendly-checkout order; the wired pair has no stock.
+     */
+    private void verifyStaffLists(HttpClient adminClient, String wirelessId, String wiredId) throws Exception {
+        var mapper = JsonMapper.builder().build();
+        var all = mapper.readTree(get(adminClient, "/api/admin/inventory?search=hp-w").body());
+        assertEquals(2, all.get("total").asInt(), all.toString());
+        var out = mapper.readTree(get(adminClient, "/api/admin/inventory?search=HP-W&filter=OUT").body()).get("items");
+        assertEquals(1, out.size());
+        assertEquals(wiredId, out.get(0).get("productId").asText());
+        var low = mapper.readTree(get(adminClient, "/api/admin/inventory?search=HP-W&filter=LOW").body()).get("items");
+        assertEquals(wirelessId, low.get(0).get("productId").asText(), "1 sellable unit is at or below the default level 3");
+        assertEquals(1, low.get(0).get("sellable").asInt());
+        assertEquals("LOW", low.get(0).get("level").asText());
+
+        assertEquals(400, put(adminClient, "/api/admin/inventory/" + wirelessId + "/low-stock-threshold",
+                "{\"lowStockThreshold\":-1}").statusCode());
+        assertEquals(200, put(adminClient, "/api/admin/inventory/" + wirelessId + "/low-stock-threshold",
+                "{\"lowStockThreshold\":0}").statusCode());
+        var summary = mapper.readTree(get(adminClient, "/api/admin/inventory/summary?search=HP-W").body()).get("counts");
+        assertEquals(1, summary.get("out").asInt());
+        assertEquals(0, summary.get("low").asInt());
+        assertEquals(1, summary.get("in").asInt(), "a product-specific level of 0 means 1 unit is not low");
+        assertEquals(1, summary.get("reserved").asInt());
+        var first = mapper.readTree(get(adminClient, "/api/admin/inventory?search=HP-W&sort=SELLABLE_DESC").body()).get("items").get(0);
+        assertEquals(wirelessId, first.get("productId").asText());
+        assertEquals(0, first.get("customThreshold").asInt());
+        assertEquals(200, put(adminClient, "/api/admin/inventory/" + wirelessId + "/low-stock-threshold",
+                "{\"lowStockThreshold\":null}").statusCode());
+        assertEquals("LOW", mapper.readTree(get(adminClient, "/api/admin/inventory/" + wirelessId).body()).get("level").asText());
+        assertEquals(2, jdbc.queryForObject("select count(*) from audit_logs where action = 'INVENTORY_LOW_STOCK_LEVEL_CHANGED'"
+                + " and entity_id = ?", Integer.class, UUID.fromString(wirelessId)));
+        assertEquals(400, get(adminClient, "/api/admin/inventory?filter=NOPE").statusCode());
+
+        for (var search : new String[] { "buyer@example.com", "9999%201234", "%D9%A9%D9%A9%D9%A9%D9%A9" }) {
+            var page = mapper.readTree(get(adminClient, "/api/admin/orders?search=" + search + "&status=OPEN").body());
+            assertEquals(1, page.get("total").asInt(), search + " " + page);
+            assertEquals("+96599991234", page.get("items").get(0).get("customerPhone").asText());
+        }
+        assertEquals(0, mapper.readTree(get(adminClient, "/api/admin/orders?search=buyer@example.com&status=CANCELLED").body())
+                .get("total").asInt());
+        assertEquals(0, mapper.readTree(get(adminClient, "/api/admin/orders?search=buyer@example.com&mine=true").body())
+                .get("total").asInt(), "the order is not assigned to the administrator");
     }
 
     private HttpResponse<String> customerLogin(HttpClient client, String identifier, String password) throws Exception {

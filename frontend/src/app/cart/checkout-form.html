@@ -1,0 +1,115 @@
+<form class="checkout" novalidate (ngSubmit)="submit()">
+  <fieldset>
+    <legend>Your details</legend>
+    <div class="field">
+      <label for="checkout-name">Full name</label>
+      <input id="checkout-name" name="name" [(ngModel)]="details.name" maxlength="200" autocomplete="name"
+             autocapitalize="words" (blur)="touch('name')" [attr.aria-invalid]="!!error('name') || null"
+             aria-describedby="checkout-name-error">
+      @if (error('name'); as message) { <p class="field-error" id="checkout-name-error">{{ message }}</p> }
+    </div>
+    <div class="field">
+      <label for="checkout-phone">Mobile number</label>
+      <input id="checkout-phone" name="phone" type="tel" [(ngModel)]="details.phone" maxlength="40" autocomplete="tel"
+             inputmode="tel" dir="ltr" (blur)="touch('phone')" [attr.aria-invalid]="!!error('phone') || null"
+             aria-describedby="checkout-phone-hint checkout-phone-error">
+      <p class="hint" id="checkout-phone-hint">We send the payment link to this number on WhatsApp.</p>
+      @if (error('phone'); as message) { <p class="field-error" id="checkout-phone-error">{{ message }}</p> }
+    </div>
+    <div class="field">
+      <label for="checkout-email">Email (optional)</label>
+      <input id="checkout-email" name="email" type="email" [(ngModel)]="details.email" maxlength="254" autocomplete="email"
+             inputmode="email" dir="ltr" (blur)="touch('email')" [attr.aria-invalid]="!!error('email') || null"
+             aria-describedby="checkout-email-error">
+      @if (error('email'); as message) { <p class="field-error" id="checkout-email-error">{{ message }}</p> }
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Delivery address</legend>
+    <div class="field">
+      <label for="checkout-area">Area</label>
+      <app-area-input inputId="checkout-area" name="area" [(ngModel)]="details.delivery.area" (focusout)="touch('area')"
+                      [invalid]="!!error('area')" describedBy="checkout-area-error" />
+      @if (error('area'); as message) { <p class="field-error" id="checkout-area-error">{{ message }}</p> }
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="checkout-block">Block</label>
+        <input id="checkout-block" name="block" [(ngModel)]="details.delivery.block" maxlength="20" inputmode="numeric"
+               autocomplete="address-level3" (blur)="touch('block')" [attr.aria-invalid]="!!error('block') || null"
+               aria-describedby="checkout-block-error">
+        @if (error('block'); as message) { <p class="field-error" id="checkout-block-error">{{ message }}</p> }
+      </div>
+      <div class="field">
+        <label for="checkout-street">Street</label>
+        <input id="checkout-street" name="street" [(ngModel)]="details.delivery.street" maxlength="100"
+               autocomplete="address-line1" (blur)="touch('street')" [attr.aria-invalid]="!!error('street') || null"
+               aria-describedby="checkout-street-error">
+        @if (error('street'); as message) { <p class="field-error" id="checkout-street-error">{{ message }}</p> }
+      </div>
+      <div class="field">
+        <label for="checkout-avenue">Avenue (optional)</label>
+        <input id="checkout-avenue" name="avenue" [(ngModel)]="details.delivery.avenue" maxlength="50" autocomplete="off">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="checkout-house">House / building</label>
+        <input id="checkout-house" name="house" [(ngModel)]="details.delivery.house" maxlength="50"
+               autocomplete="address-line2" (blur)="touch('house')" [attr.aria-invalid]="!!error('house') || null"
+               aria-describedby="checkout-house-error">
+        @if (error('house'); as message) { <p class="field-error" id="checkout-house-error">{{ message }}</p> }
+      </div>
+      <div class="field">
+        <label for="checkout-floor">Floor (optional)</label>
+        <input id="checkout-floor" name="floor" [(ngModel)]="details.delivery.floor" maxlength="20" inputmode="numeric" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="checkout-flat">Flat (optional)</label>
+        <input id="checkout-flat" name="flat" [(ngModel)]="details.delivery.flat" maxlength="20" autocomplete="off">
+      </div>
+    </div>
+    <div class="field">
+      <label for="checkout-directions">Extra directions (optional)</label>
+      <textarea id="checkout-directions" name="directions" [(ngModel)]="details.delivery.directions" maxlength="500" rows="2"
+                placeholder="e.g. Next to the co-op, white gate"></textarea>
+    </div>
+    <div class="location">
+      @if (details.delivery.latitude !== null) {
+        <span class="located">📍 Location added</span>
+        <button type="button" class="btn btn--ghost" (click)="clearLocation()">Remove</button>
+      } @else {
+        <button type="button" class="btn" (click)="locate()" [disabled]="locating()">
+          {{ locating() ? 'Finding your location…' : '📍 Share my current location' }}</button>
+      }
+      @if (locationMessage()) { <p class="hint" role="status">{{ locationMessage() }}</p> }
+    </div>
+  </fieldset>
+
+  <div class="field">
+    <label for="checkout-notes">Order notes (optional)</label>
+    <textarea id="checkout-notes" name="notes" [(ngModel)]="details.notes" maxlength="2000" rows="2"></textarea>
+  </div>
+
+  <label class="check" for="checkout-remember">
+    <input id="checkout-remember" name="remember" type="checkbox" [(ngModel)]="remember">
+    Remember my details on this device
+  </label>
+  <div class="field">
+    <label class="check" for="checkout-consent">
+      <input id="checkout-consent" name="consent" type="checkbox" [(ngModel)]="details.whatsappConsent"
+             (change)="touch('consent')" [attr.aria-invalid]="!!error('consent') || null" aria-describedby="checkout-consent-error">
+      I agree to receive WhatsApp messages about this order.
+    </label>
+    @if (error('consent'); as message) { <p class="field-error" id="checkout-consent-error">{{ message }}</p> }
+  </div>
+
+  @if (tried() && !busy()) {
+    @let count = problemCount();
+    @if (count) { <p class="field-error summary" role="alert">Please fix the highlighted fields ({{ count }}).</p> }
+  }
+  <button type="submit" class="btn btn--primary pay" [disabled]="busy() || !ready()" [attr.aria-busy]="busy()">
+    @if (busy()) { <span class="spinner" aria-hidden="true"></span> Placing order… } @else { Pay via Link }
+  </button>
+</form>

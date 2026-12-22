@@ -6,7 +6,7 @@ import { Csrf } from '../core/csrf';
 export type OrderStatus = 'AWAITING_PAYMENT_LINK' | 'PAYMENT_LINK_SENT' | 'ORDER_CONFIRMED' | 'CANCELLED';
 export interface OrderSummary {
   id: string; orderNumber: string; status: OrderStatus; assignedUserId: string | null;
-  total: string; createdAt: string;
+  total: string; createdAt: string; customerName: string; customerPhone: string;
 }
 export interface OrderItem {
   productId: string; sku: string; name: string; quantity: number; unitPrice: string; lineTotal: string;
@@ -22,7 +22,10 @@ export interface OrderStats {
   awaitingPaymentLink: number; paymentLinkSent: number; confirmed: number; cancelled: number;
   confirmedToday: number; revenueToday: string;
 }
-export interface OrderPage { items: OrderSummary[]; nextCursor: string | null }
+export interface OrderPage { items: OrderSummary[]; total: number; nextCursor: string | null }
+/** Staff order list filter; OPEN = awaiting a payment link or payment. */
+export type OrderListFilter = 'ALL' | 'OPEN' | OrderStatus;
+export interface OrderQuery { search: string; status: OrderListFilter; mine: boolean }
 export interface OrderCapabilities { role: string; canAssignAndCancel: boolean; canConfirm: boolean }
 export interface Assignee { id: string; displayName: string }
 export interface OrderReminder {
@@ -55,8 +58,10 @@ export class OrdersApi {
   private readonly http = inject(HttpClient);
   private readonly csrf = inject(Csrf);
 
-  list(after?: string): Promise<OrderPage> {
-    return firstValueFrom(this.http.get<OrderPage>('/api/admin/orders', { params: after ? { after } : {} }));
+  list(query: OrderQuery, after?: string): Promise<OrderPage> {
+    const params: Record<string, string> = { search: query.search, status: query.status, mine: String(query.mine) };
+    if (after) params['after'] = after;
+    return firstValueFrom(this.http.get<OrderPage>('/api/admin/orders', { params }));
   }
   recent(): Promise<OrderSummary[]> {
     return firstValueFrom(this.http.get<OrderSummary[]>('/api/admin/orders/recent'));

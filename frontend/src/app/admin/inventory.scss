@@ -1,0 +1,105 @@
+// Inventory page: toolbar layout, stock-level badges, category groups and the inline editor.
+
+.toolbar { grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr) minmax(11rem, 0.8fr); }
+
+tr.group th {
+  padding-block: 0.55rem;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  position: static;
+}
+
+tr.open td { background: var(--accent-coral-subtle); }
+
+.product {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.level {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &[data-level='OUT'] { background: color-mix(in srgb, var(--status-danger) 18%, transparent); color: var(--status-danger); }
+  &[data-level='LOW'] { background: color-mix(in srgb, var(--status-warn) 18%, transparent); color: var(--status-warn); }
+  &[data-level='IN'] { background: color-mix(in srgb, var(--status-ok) 14%, transparent); color: var(--status-ok); }
+  &[data-level='INACTIVE'] { background: rgb(255 255 255 / 6%); color: var(--text-muted); }
+}
+
+.managed { color: var(--accent-coral); }
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+
+  h3 {
+    margin-block: 0 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem;
+  }
+
+  label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+  }
+
+  .grow { flex: 1 1 12rem; }
+  .grow input { inline-size: 100%; }
+  .inline input { inline-size: 7rem; }
+}
+
+.editor-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 0.75rem 0;
+  font-size: 0.85rem;
+
+  a { color: var(--accent-coral); }
+}
+
+@media (max-width: 899px) {
+  .toolbar { grid-template-columns: 1fr 1fr; }
+  .search { grid-column: 1 / -1; }
+  .editor-grid { grid-template-columns: 1fr; }
+}
+
+
+// Phones (device detection, see admin-table.device.scss): rows are cards, so headings and editors span the card.
+:host-context([data-device='phone']) {
+  .toolbar { grid-template-columns: 1fr 1fr; }
+  .search { grid-column: 1 / -1; }
+  tr.group { display: block; padding: 0; }
+  tr.group th { display: block; padding: 0.6rem 1rem; }
+  tr.editor { display: block; }
+  tr.editor td { display: block; padding: 1rem; }
+  .editor-grid { grid-template-columns: 1fr; }
+  .editor-grid form { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .editor-grid .stepper label { flex: 1; min-inline-size: 0; }
+  .editor-grid .stepper input,
+  .editor-grid .grow input,
+  .editor-grid .inline input { inline-size: 100%; }
+  .editor-grid .grow { flex: none; }
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chip { flex: none; }
+}

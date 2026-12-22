@@ -4,11 +4,14 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { distinctUntilChanged, map } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, map } from 'rxjs';
 import { errorMessage } from './staff-api';
 import { ConfirmService } from '../shared/confirm-dialog';
 import { UiSelect } from '../shared/ui-select';
-import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOrderStream } from './orders-api';
+import { addressView } from '../shared/address-text';
+import {
+  Assignee, Order, OrderCapabilities, OrderListFilter, OrderStats, OrderStatus, OrderSummary, OrdersApi, listenToOrderStream,
+} from './orders-api';
 
 @Component({
   selector: 'app-orders',
@@ -24,22 +27,47 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
     @if (notice()) { <p class="alert alert--ok" role="status" animate.enter="fx-rise-in">{{ notice() }}</p> }
     @if (liveStatus()) { <p class="alert alert--warn" role="status">{{ liveStatus() }}</p> }
 
+    <section class="toolbar orders-toolbar" aria-label="Find orders">
+      <label class="search">
+        <span class="sr-only">Search orders</span>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input type="search" name="search" [ngModel]="search" (ngModelChange)="onSearch($event)" autocomplete="off"
+               placeholder="Order number, customer name, phone or email" maxlength="100">
+      </label>
+      <label class="mine"><input type="checkbox" name="mine" [ngModel]="mine()" (ngModelChange)="setMine($event)"> Assigned to me</label>
+    </section>
+    <div class="chips" role="group" aria-label="Order status">
+      @for (option of statusFilters; track option.value) {
+        <button type="button" class="chip" [attr.data-tone]="option.tone || null" [class.selected]="status() === option.value"
+                [attr.aria-pressed]="status() === option.value" (click)="setStatus(option.value)">
+          {{ option.label }} @if (statusCount(option.value); as n) { <span class="chip-count u-mono">{{ n }}</span> }
+        </button>
+      }
+    </div>
+    <p class="result-line" role="status">
+      Showing {{ orders().length }} of {{ total() }} orders
+      @if (filtered()) { <button type="button" class="link" (click)="clearFilters()">Clear filters</button> }
+    </p>
     <div class="layout" [class.has-detail]="!!selected()">
       <div class="table-wrap" [attr.aria-busy]="busy()">
         <table>
-          <thead><tr><th scope="col">Order</th><th scope="col">Status</th><th scope="col" class="num">Total</th>
+          <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Status</th><th scope="col" class="num">Total</th>
             <th scope="col">Placed</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (order of orders(); track order.id) {
               <tr [class.active]="selected()?.id === order.id" animate.enter="fx-fade-in">
                 <td class="u-mono">{{ order.orderNumber }}</td>
-                <td data-label="Status"><span class="status" [attr.data-status]="order.status">{{ order.status }}</span></td>
+                <td data-label="Customer"><span class="customer">{{ order.customerName }}</span>
+                  <span class="muted u-mono" dir="ltr">{{ order.customerPhone }}</span></td>
+                <td data-label="Status"><span class="status" [attr.data-status]="order.status">{{ statusLabel(order.status) }}</span></td>
                 <td class="num u-mono" data-label="Total" translate="no">KWD {{ order.total }}</td>
                 <td class="muted" data-label="Placed">{{ order.createdAt | date:'short' }}</td>
                 <td class="end"><button type="button" class="btn btn--ghost" [disabled]="busy()" (click)="open(order.id)">View</button></td>
               </tr>
             } @empty {
-              <tr><td colspan="5" class="muted">{{ busy() ? 'Working...' : 'No orders yet.' }}</td></tr>
+              <tr><td colspan="6" class="muted">{{ busy() ? 'Working...' : filtered() ? 'No orders match these filters.' : 'No orders yet.' }}</td></tr>
             }
           </tbody>
         </table>
@@ -54,7 +82,7 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
             <h2 id="order-heading" class="u-mono">{{ order.orderNumber }}</h2>
             <button type="button" class="close" (click)="selected.set(null)" aria-label="Close order details">✕</button>
           </header>
-          <p class="detail-meta"><span class="status" [attr.data-status]="order.status">{{ order.status }}</span>
+          <p class="detail-meta"><span class="status" [attr.data-status]="order.status">{{ statusLabel(order.status) }}</span>
             <strong class="u-mono" translate="no">KWD {{ order.total }}</strong></p>
           @if (busy()) { <p class="muted" role="status">Working...</p> }
           @if (order.cancellationReason === 'EXPIRED') { <p class="alert alert--warn">Reservation expired; payment was not verified.</p> }
@@ -64,7 +92,7 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
           <dl class="facts">
             <div><dt>Customer</dt><dd>{{ order.customerName }} · <span class="u-mono">{{ order.customerPhone }}</span></dd></div>
             @if (order.customerEmail) { <div><dt>Email</dt><dd>{{ order.customerEmail }}</dd></div> }
-            <div><dt>Address</dt><dd>{{ order.address }}</dd></div>
+            <div><dt>Address</dt><dd class="addr">@let addr = addressView(order.address); @for (line of addr.lines; track $index) { <span class="addr-line">{{ line }}</span> } @if (addr.mapUrl) { <a class="addr-map" [href]="addr.mapUrl" target="_blank" rel="noopener noreferrer">Open location in Google Maps</a> }</dd></div>
             @if (order.notes) { <div><dt>Notes</dt><dd>{{ order.notes }}</dd></div> }
           </dl>
           @if (isWhatsappLink(order.customerWhatsappUrl)) {
@@ -122,8 +150,9 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
       }
     </div>
   `,
-  styleUrls: ['./admin-table.scss', './admin-table.device.scss'],
+  styleUrls: ['./admin-table.scss', './admin-table.device.scss', './admin-filters.scss'],
 })export class Orders implements OnInit {
+  protected readonly addressView = addressView;
   private readonly api = inject(OrdersApi);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmService);
@@ -139,14 +168,36 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
   readonly notice = signal('');
   readonly busy = signal(false);
   readonly liveStatus = signal('');
-  paymentLink = '';
+  readonly total = signal(0);
+  readonly stats = signal<OrderStats | null>(null);
+  readonly status = signal<OrderListFilter>('ALL');
+  readonly mine = signal(false);
+  search = '';
+  private readonly searches = new Subject<string>();
+  readonly statusFilters: { value: OrderListFilter; label: string; tone: string }[] = [
+    { value: 'ALL', label: 'All', tone: '' },
+    { value: 'OPEN', label: 'Needs action', tone: 'warn' },
+    { value: 'AWAITING_PAYMENT_LINK', label: 'Awaiting payment link', tone: 'warn' },
+    { value: 'PAYMENT_LINK_SENT', label: 'Payment link sent', tone: '' },
+    { value: 'ORDER_CONFIRMED', label: 'Confirmed', tone: 'ok' },
+    { value: 'CANCELLED', label: 'Cancelled', tone: '' },
+  ];  paymentLink = '';
   assignee = '';
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private morePagesLoaded = false;
 
   async ngOnInit(): Promise<void> {
-    this.busy.set(true);
-    try {
+    const params = this.route.snapshot.queryParamMap;
+    this.search = params.get('q') ?? '';
+    this.searchText.set(this.search.trim());
+    const status = params.get('status') as OrderListFilter | null;
+    if (status && this.statusFilters.some(option => option.value === status)) this.status.set(status);
+    this.mine.set(params.get('mine') === 'true');
+    this.searches.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)).subscribe(text => {
+      this.searchText.set(text);
+      void this.load();
+    });
+    this.busy.set(true);    try {
       const capabilities = await this.api.capabilities();
       this.capabilities.set(capabilities);
       if (capabilities.canAssignAndCancel) this.assignees.set(await this.api.assignees());
@@ -258,10 +309,68 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
     } catch (error) { await this.showError(error); }
     finally { this.busy.set(false); }
   }
+  readonly filtered = computed(() => this.status() !== 'ALL' || this.mine() || this.searchText() !== '');
+  private readonly searchText = signal('');
+
+  statusLabel(status: OrderStatus): string {
+    return { AWAITING_PAYMENT_LINK: 'Awaiting payment link', PAYMENT_LINK_SENT: 'Payment link sent',
+      ORDER_CONFIRMED: 'Confirmed', CANCELLED: 'Cancelled' }[status];
+  }
+
+  /** Count for a status chip (whole visible list, not the current search); null for "All". */
+  statusCount(filter: OrderListFilter): number | null {
+    const stats = this.stats();
+    if (!stats) return null;
+    switch (filter) {
+      case 'ALL': return stats.awaitingPaymentLink + stats.paymentLinkSent + stats.confirmed + stats.cancelled;
+      case 'OPEN': return stats.awaitingPaymentLink + stats.paymentLinkSent;
+      case 'AWAITING_PAYMENT_LINK': return stats.awaitingPaymentLink;
+      case 'PAYMENT_LINK_SENT': return stats.paymentLinkSent;
+      case 'ORDER_CONFIRMED': return stats.confirmed;
+      case 'CANCELLED': return stats.cancelled;
+    }
+  }
+
+  onSearch(value: string): void {
+    this.search = value;
+    this.searches.next(value.trim());
+  }
+
+  setStatus(status: OrderListFilter): void {
+    this.status.set(status);
+    void this.load();
+  }
+
+  setMine(mine: boolean): void {
+    this.mine.set(mine);
+    void this.load();
+  }
+
+  clearFilters(): void {
+    this.search = '';
+    this.searchText.set('');
+    this.status.set('ALL');
+    this.mine.set(false);
+    void this.load();
+  }
+
+  private syncUrl(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route, replaceUrl: true, queryParamsHandling: 'merge',
+      queryParams: { q: this.searchText() || null, status: this.status() === 'ALL' ? null : this.status(), mine: this.mine() || null },
+    });
+  }
+
   private async readPage(after?: string): Promise<void> {
-    const page = await this.api.list(after);
+    if (!after) this.syncUrl();
+    const [page, stats] = await Promise.all([
+      this.api.list({ search: this.searchText(), status: this.status(), mine: this.mine() }, after),
+      after ? Promise.resolve(this.stats()) : this.api.stats(),
+    ]);
     this.morePagesLoaded = !!after;
     this.orders.set(after ? [...this.orders(), ...page.items] : page.items);
+    this.total.set(page.total);
+    this.stats.set(stats);
     this.cursor.set(page.nextCursor);
   }
   private async showError(error: unknown): Promise<void> {

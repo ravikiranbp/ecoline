@@ -128,6 +128,16 @@ public class AuditWriter {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void inventoryThresholdChanged(UUID actorId, String role, UUID productId, Integer before, Integer after) {
+        jdbc.update("""
+                insert into audit_logs
+                    (id, actor_user_id, actor_role, action, entity_type, entity_id, before_state, after_state)
+                values (?, ?, ?, 'INVENTORY_LOW_STOCK_LEVEL_CHANGED', 'PRODUCT', ?,
+                    jsonb_build_object('lowStockThreshold', ?::integer), jsonb_build_object('lowStockThreshold', ?::integer))
+                """, UUID.randomUUID(), actorId, role, productId, before, after);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void inventoryBufferChanged(UUID actorId, String role, UUID productId, long before, long after) {
         jdbc.update("""
                 insert into audit_logs

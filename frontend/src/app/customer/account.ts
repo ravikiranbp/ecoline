@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { errorMessage } from '../admin/staff-api';
 import { CustomerApi, CustomerOrder, CustomerOrderSummary, CustomerProfile } from './customer-api';
 import { CustomerSession } from './customer-session';
+import { addressView } from '../shared/address-text';
 
 @Component({
   imports: [DatePipe, FormsModule, RouterLink],
@@ -33,7 +34,7 @@ import { CustomerSession } from './customer-session';
           <h3>{{ order.orderNumber }}</h3>
           <p>{{ order.status }} · {{ order.createdAt | date:'medium' }} · KWD {{ order.total }}</p>
           <p>{{ order.customerName }} · {{ order.customerPhone }}</p>
-          <p>{{ order.address }}</p>
+          <p class="addr">@let addr = addressView(order.address); @for (line of addr.lines; track $index) { <span class="addr-line">{{ line }}</span> } @if (addr.mapUrl) { <a class="addr-map" [href]="addr.mapUrl" target="_blank" rel="noopener noreferrer">Open location in Google Maps</a> }</p>
           @if (order.notes) { <p>{{ order.notes }}</p> }
           <ul>@for (item of order.items; track item.productId) {
             <li>{{ item.name }} ({{ item.sku }}) × {{ item.quantity }} — KWD {{ item.lineTotal }}</li>
@@ -57,6 +58,7 @@ import { CustomerSession } from './customer-session';
     form { display: grid; gap: .5rem; max-inline-size: 30rem; }`],
 })
 export class CustomerAccount implements OnInit {
+  protected readonly addressView = addressView;
   private readonly api = inject(CustomerApi);
   private readonly session = inject(CustomerSession);
   readonly profile = signal<CustomerProfile | null>(null);

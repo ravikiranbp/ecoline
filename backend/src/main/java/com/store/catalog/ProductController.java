@@ -48,7 +48,7 @@ class ProductController {
                         @RequestParam(defaultValue = "false") boolean inStock,
                         @RequestParam(required = false) List<String> attr) {
         var filters = ProductSearch.Filters.of(minPrice, maxPrice, brand, minRating, inStock, attr);
-        return cache.products(new ProductSearch.Query(channel, categoryId, search.trim(), sort, filters,
+        return cache.products(new ProductSearch.Query(channel, categoryId, SearchText.normalize(search), sort, filters,
                 ProductSearch.offset(after), checkedLimit(limit)));
     }
 
@@ -57,14 +57,14 @@ class ProductController {
     ProductSearch.Facets facets(@RequestParam(defaultValue = "RETAIL") Channel channel,
                                 @RequestParam(required = false) UUID categoryId,
                                 @RequestParam(defaultValue = "") @Size(max = 100) String search) {
-        return cache.facets(channel, categoryId, search.trim());
+        return cache.facets(channel, categoryId, SearchText.normalize(search));
     }
 
     /** Typo-tolerant search-as-you-type suggestions (categories, brands, product names). */
     @GetMapping("/api/products/suggestions")
     List<String> suggestions(@RequestParam(defaultValue = "RETAIL") Channel channel,
                              @RequestParam(defaultValue = "") @Size(max = 100) String q) {
-        return cache.suggestions(channel, q.trim());
+        return cache.suggestions(channel, SearchText.normalize(q));
     }
 
     @GetMapping("/api/products/{id}")

@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { CheckoutDetails, CheckoutForm, CheckoutProfile } from './checkout-form';
 import { RouterLink } from '@angular/router';
 import { errorMessage } from '../admin/staff-api';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -10,7 +11,7 @@ import { CartStore } from './cart-store';
 
 @Component({
   selector: 'app-cart',
-  imports: [RouterLink, FormsModule, DatePipe],
+  imports: [RouterLink, FormsModule, DatePipe, CheckoutForm],
   template: `
     <header class="page-head">
       <div>
@@ -126,22 +127,8 @@ import { CartStore } from './cart-store';
             <p class="hint">If you are not signed in, you may <a routerLink="/account/login">sign in</a> or continue as a guest.</p>
             <p class="hint">Submitting temporarily reserves available stock. Staff must verify payment manually.
               If a reservation expires, contact staff before paying.</p>
-            <form #checkoutForm="ngForm" (ngSubmit)="checkout(current.id, current.total, current.quote)">
-              <label for="checkout-name">Name</label>
-              <input id="checkout-name" name="name" [(ngModel)]="checkoutDetails.name" maxlength="200" required>
-              <label for="checkout-phone">Phone</label>
-              <input id="checkout-phone" name="phone" type="tel" [(ngModel)]="checkoutDetails.phone" maxlength="30" required>
-              <label for="checkout-email">Email (optional)</label>
-              <input id="checkout-email" name="email" type="email" email [(ngModel)]="checkoutDetails.email" maxlength="254">
-              <label for="checkout-address">Delivery address</label>
-              <textarea id="checkout-address" name="address" [(ngModel)]="checkoutDetails.address" maxlength="2000" required></textarea>
-              <label for="checkout-notes">Notes (optional)</label>
-              <textarea id="checkout-notes" name="notes" [(ngModel)]="checkoutDetails.notes" maxlength="2000"></textarea>
-              <label class="consent"><input name="consent" type="checkbox" [(ngModel)]="checkoutDetails.whatsappConsent" required>
-                I agree to receive WhatsApp messages about this order.</label>
-              <button type="submit" class="btn btn--primary pay"
-                      [disabled]="checkoutForm.invalid || loading() || !current.total || !current.quote">Pay via Link</button>
-            </form>
+            <app-checkout-form [profile]="profile()" [busy]="loading()" [ready]="!!current.total && !!current.quote"
+                               (submitted)="checkout(current.id, current.total, current.quote, $event)" />
           </aside>
         </div>
       }
@@ -159,7 +146,8 @@ export class CartPage implements OnInit {
   readonly loading = signal(false);
   readonly receipt = signal<OrderReceipt | null>(null);
   readonly mergeWarning = signal('');
-  checkoutDetails = { name: '', phone: '', email: '', address: '', notes: '', whatsappConsent: false };
+  /** Signed-in customer, used to pre-fill checkout. */
+  readonly profile = signal<CheckoutProfile | null>(null);
   /** Current time, ticking once a second for the reservation countdown on the order ticket. */
   readonly now = signal(Date.now());
 
@@ -197,7 +185,7 @@ export class CartPage implements OnInit {
         }
       }
       try {
-        await this.customers.me();
+        this.profile.set(await this.customers.me());
         const prepared = await this.api.prepare();
         this.mergeWarning.set(prepared.mergeWarning ?? '');
       } catch (error) {
@@ -241,7 +229,8 @@ export class CartPage implements OnInit {
     finally { this.loading.set(false); }
   }
 
-  async checkout(cartId: string, expectedTotal: string | null, expectedQuote: string | null): Promise<void> {
+  async checkout(cartId: string, expectedTotal: string | null, expectedQuote: string | null,
+                 details: CheckoutDetails): Promise<void> {
     if (expectedTotal === null || expectedQuote === null) {
       this.error.set('Remove unavailable products before checkout.');
       return;
@@ -256,9 +245,7 @@ export class CartPage implements OnInit {
         sessionStorage.setItem(storageKey, key);
       }
       sessionStorage.setItem('euroline-pending-checkout', JSON.stringify({ cartId, key }));
-      const receipt = await this.api.checkout(cartId, key, {
-        ...this.checkoutDetails, email: this.checkoutDetails.email.trim() || null, expectedTotal, expectedQuote,
-      });
+      const receipt = await this.api.checkout(cartId, key, { ...details, expectedTotal, expectedQuote });
       this.receipt.set(receipt);
       this.apply(null);
       this.clearPending(cartId);

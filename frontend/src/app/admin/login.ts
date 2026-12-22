@@ -1,13 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LowercaseInput } from '../shared/lowercase-input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { StaffApi, errorMessage } from './staff-api';
 import { StaffSession } from '../core/staff-session';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule],
+  imports: [FormsModule, LowercaseInput],
   template: `
     <section class="panel">
       <h1>Staff sign in</h1>

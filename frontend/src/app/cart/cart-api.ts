@@ -1,3 +1,4 @@
+import type { DeliveryAddress } from './checkout-form';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -9,7 +10,10 @@ export interface CartItem {
 }
 export interface Cart { id: string; items: CartItem[]; total: string | null; quote: string | null; mergeWarning: string | null }
 export interface CheckoutRequest {
-  name: string; phone: string; email: string | null; address: string; notes: string;
+  name: string; phone: string; email: string | null; notes: string;
+  /** Free-text address (older clients); the checkout form sends the structured delivery address. */
+  address?: string;
+  delivery?: DeliveryAddress;
   expectedTotal: string; expectedQuote: string; whatsappConsent: boolean;
 }
 export interface OrderReceipt {

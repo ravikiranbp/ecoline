@@ -190,8 +190,7 @@ class CustomerSessions {
     static String normalize(String value) {
         var trimmed = value.trim();
         if (trimmed.contains("@")) return trimmed.toLowerCase(Locale.ROOT);
-        var phone = trimmed.replaceAll("[ ()-]", "");
-        return phone.matches("[0-9]{8}") ? "+965" + phone : phone;
+        return com.store.common.PhoneNumbers.normalize(trimmed).orElse(trimmed);
     }
 
     @Scheduled(fixedDelay = 60000, initialDelay = 60000)

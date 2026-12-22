@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.store.audit.AuditWriter;
+import com.store.common.PhoneNumbers;
 import com.store.cart.CheckoutCart;
 import com.store.cart.CartQuote;
 import com.store.catalog.RetailCatalog;
@@ -37,8 +38,9 @@ class OrderService {
                  String customerName, String customerPhone, String customerEmail, String address, String notes,
                  String total, String paymentLinkUrl, Instant createdAt, Instant reservationExpiresAt,
                  String cancellationReason, List<Item> items, String customerWhatsappUrl) {}
-    record Summary(UUID id, String orderNumber, Status status, UUID assignedUserId, String total, Instant createdAt) {}
-    record Page(List<Summary> items, UUID nextCursor) {}
+    record Summary(UUID id, String orderNumber, Status status, UUID assignedUserId, String total, Instant createdAt,
+                   String customerName, String customerPhone) {}
+    record Page(List<Summary> items, long total, String nextCursor) {}
     record Stats(long awaitingPaymentLink, long paymentLinkSent, long confirmed, long cancelled,
                  long confirmedToday, String revenueToday) {}
     record Assignee(UUID id, String displayName) {}
@@ -81,8 +83,11 @@ class OrderService {
 
     @Transactional
     Receipt checkout(UUID cartId, String token, UUID customerId, UUID key, OrderController.CheckoutRequest request) {
+        var phone = PhoneNumbers.normalize(request.phone())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, PhoneNumbers.INVALID_MESSAGE));
+        var address = DeliveryAddresses.text(request);
         var cart = carts.lock(cartId, token, customerId);
-        var hash = requestHash(request);
+        var hash = requestHash(request, phone, address);
         var previous = jdbc.query("""
                 select o.id, o.order_number, o.order_status, r.request_hash, o.reservation_expires_at
                 from checkout_requests r join orders o on o.id = r.order_id
@@ -120,16 +125,17 @@ class OrderService {
         var id = UUID.randomUUID();
         var number = jdbc.queryForObject("select 'EL-' || nextval('order_number_sequence')::text", String.class);
         var email = blankToNull(request.email());
+        if (email != null) email = email.toLowerCase(java.util.Locale.ROOT);
         var notes = request.notes() == null ? "" : request.notes().trim();
         jdbc.update("""
                 insert into orders (id, order_number, cart_id, order_type, order_status, customer_name,
                     customer_phone, customer_email, address, notes, whatsapp_consent_at, subtotal, total, customer_id,
-                    reservation_expires_at)
+                    reservation_expires_at, delivery_address)
                 values (?, ?, ?, 'RETAIL', 'AWAITING_PAYMENT_LINK', ?, ?, ?, ?, ?, now(), ?, ?, ?,
-                    clock_timestamp() + (? * interval '1 second'))
-                """, id, number, cartId, request.name().trim(), request.phone().trim(), email,
-                request.address().trim(), notes, total, total, cart.customerId(),
-                properties.awaitingLinkReservation().getSeconds());
+                    clock_timestamp() + (? * interval '1 second'), cast(? as jsonb))
+                """, id, number, cartId, request.name().trim(), phone, email,
+                address, notes, total, total, cart.customerId(),
+                properties.awaitingLinkReservation().getSeconds(), deliveryJson(request.delivery()));
         for (var item : priced) {
             jdbc.update("""
                     insert into order_items
@@ -171,13 +177,14 @@ class OrderService {
     List<Summary> recent(Authentication authentication) {
         var actor = identities.actor(authentication);
         return jdbc.query("""
-                select id, order_number, order_status, assigned_user_id, total, created_at from orders
+                select id, order_number, order_status, assigned_user_id, total, created_at, customer_name, customer_phone
+                from orders
                 where (? <> 'ASSOCIATE' or assigned_user_id = ? or
                       (assigned_user_id is null and order_status in ('AWAITING_PAYMENT_LINK', 'PAYMENT_LINK_SENT')))
                 order by updated_at desc, id limit 15
                 """, (rs, row) -> new Summary(rs.getObject(1, UUID.class), rs.getString(2),
                 Status.valueOf(rs.getString(3)), rs.getObject(4, UUID.class),
-                rs.getBigDecimal(5).toPlainString(), rs.getTimestamp(6).toInstant()),
+                rs.getBigDecimal(5).toPlainString(), rs.getTimestamp(6).toInstant(), rs.getString(7), rs.getString(8)),
                 actor.role(), actor.id());
     }
 
@@ -203,23 +210,46 @@ class OrderService {
     private static final String KUWAIT_TODAY =
             "(date_trunc('day', now() at time zone 'Asia/Kuwait') at time zone 'Asia/Kuwait')";
 
+    /** Staff order list, newest first: search (order number, name, phone digits, email), status filter, "mine". */
     @Transactional(readOnly = true)
-    Page list(UUID after, Authentication authentication) {
+    Page list(String search, OrderController.ListFilter filter, boolean mine, String after, Authentication authentication) {
         var actor = identities.actor(authentication);
-        var rows = jdbc.query("""
-                select id, order_number, order_status, assigned_user_id, total, created_at from orders
-                where (?::uuid is null or id > ?::uuid)
-                  and (? <> 'ASSOCIATE' or assigned_user_id = ? or
+        var offset = offset(after);
+        var q = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        if (q.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search exceeds 100 characters");
+        var digits = com.store.common.PhoneNumbers.asciiDigits(q).replaceAll("[^0-9]", "");
+        var params = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("role", actor.role())
+                .addValue("actor", actor.id()).addValue("q", q).addValue("digits", digits.length() >= 3 ? digits : "")
+                .addValue("filter", filter.name()).addValue("mine", mine).addValue("offset", offset);
+        var rows = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query("""
+                select id, order_number, order_status, assigned_user_id, total, created_at, customer_name, customer_phone,
+                       count(*) over () as total_count
+                from orders
+                where (:role <> 'ASSOCIATE' or assigned_user_id = :actor or
                       (assigned_user_id is null and order_status in ('AWAITING_PAYMENT_LINK', 'PAYMENT_LINK_SENT')))
-                order by id limit 51
-                """, (rs, row) -> new Summary(rs.getObject(1, UUID.class), rs.getString(2),
-                Status.valueOf(rs.getString(3)), rs.getObject(4, UUID.class),
-                rs.getBigDecimal(5).toPlainString(), rs.getTimestamp(6).toInstant()),
-                after, after, actor.role(), actor.id());
-        var items = rows.size() > 50 ? rows.subList(0, 50) : rows;
-        return new Page(List.copyOf(items), rows.size() > 50 ? items.getLast().id() : null);
+                  and (:filter = 'ALL' or (:filter = 'OPEN' and order_status in ('AWAITING_PAYMENT_LINK', 'PAYMENT_LINK_SENT'))
+                       or order_status = :filter)
+                  and (not :mine or assigned_user_id = :actor)
+                  and (:q = '' or lower(order_number) = :q or lower(order_number) = 'el-' || :q
+                       or position(:q in lower(customer_name)) > 0 or position(:q in lower(coalesce(customer_email, ''))) > 0
+                       or (:digits <> '' and position(:digits in regexp_replace(customer_phone, '[^0-9]', '', 'g')) > 0))
+                order by created_at desc, id
+                limit 51 offset :offset
+                """, params, (rs, row) -> java.util.Map.entry(new Summary(rs.getObject(1, UUID.class), rs.getString(2),
+                Status.valueOf(rs.getString(3)), rs.getObject(4, UUID.class), rs.getBigDecimal(5).toPlainString(),
+                rs.getTimestamp(6).toInstant(), rs.getString(7), rs.getString(8)), rs.getLong(9)));
+        var more = rows.size() > 50;
+        var items = rows.subList(0, more ? 50 : rows.size()).stream().map(java.util.Map.Entry::getKey).toList();
+        return new Page(items, rows.isEmpty() ? 0 : rows.getFirst().getValue(), more ? Integer.toString(offset + 50) : null);
     }
 
+    private static int offset(String after) {
+        if (after == null || after.isBlank()) return 0;
+        if (!after.matches("[0-9]{1,5}") || Integer.parseInt(after) > 10_000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor");
+        }
+        return Integer.parseInt(after);
+    }
     @Transactional(readOnly = true)
     ReminderPage reminders(UUID after, Authentication authentication) {
         var actor = identities.actor(authentication);
@@ -523,12 +553,12 @@ class OrderService {
         }
     }
 
-    private static byte[] requestHash(OrderController.CheckoutRequest request) {
+    private static byte[] requestHash(OrderController.CheckoutRequest request, String phone, String address) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            for (var value : Arrays.asList(request.name().trim(), request.phone().trim(),
+            for (var value : Arrays.asList(request.name().trim(), phone,
                     blankToNull(request.email()) == null ? "" : blankToNull(request.email()),
-                    request.address().trim(), request.notes() == null ? "" : request.notes().trim(),
+                    address, request.notes() == null ? "" : request.notes().trim(),
                     request.expectedTotal(), request.expectedQuote(), Boolean.toString(request.whatsappConsent()))) {
                 var bytes = value.getBytes(StandardCharsets.UTF_8);
                 digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
@@ -538,6 +568,12 @@ class OrderService {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
+    private static String deliveryJson(OrderController.DeliveryAddress delivery) {
+        return delivery == null ? null : JSON.writeValueAsString(delivery);
     }
 
     private static String blankToNull(String value) {

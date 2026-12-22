@@ -1,3 +1,5 @@
+import { firstValueFrom } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -34,19 +36,19 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
           <strong class="kpi-value u-mono" translate="no">KWD {{ s.revenueToday }}</strong>
           <span class="kpi-sub">{{ s.confirmedToday }} confirmed today</span>
         </section>
-        <a class="kpi" routerLink="/admin/orders" data-tone="warn">
+        <a class="kpi" routerLink="/admin/orders" [queryParams]="{ status: 'AWAITING_PAYMENT_LINK' }" data-tone="warn">
           <span class="kpi-label">Awaiting payment link</span>
           <strong class="kpi-value u-mono">{{ s.awaitingPaymentLink }}</strong>
         </a>
-        <a class="kpi" routerLink="/admin/orders" data-tone="info">
+        <a class="kpi" routerLink="/admin/orders" [queryParams]="{ status: 'PAYMENT_LINK_SENT' }" data-tone="info">
           <span class="kpi-label">Payment link sent</span>
           <strong class="kpi-value u-mono">{{ s.paymentLinkSent }}</strong>
         </a>
-        <a class="kpi" routerLink="/admin/orders" data-tone="ok">
+        <a class="kpi" routerLink="/admin/orders" [queryParams]="{ status: 'ORDER_CONFIRMED' }" data-tone="ok">
           <span class="kpi-label">Confirmed</span>
           <strong class="kpi-value u-mono">{{ s.confirmed }}</strong>
         </a>
-        <a class="kpi" routerLink="/admin/orders" data-tone="danger">
+        <a class="kpi" routerLink="/admin/orders" [queryParams]="{ status: 'CANCELLED' }" data-tone="danger">
           <span class="kpi-label">Cancelled</span>
           <strong class="kpi-value u-mono">{{ s.cancelled }}</strong>
         </a>
@@ -62,7 +64,8 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
           @for (order of orders(); track order.id) {
             <li [class.fresh]="fresh().has(order.id)" animate.enter="fx-rise-in">
               <a class="u-mono" routerLink="/admin/orders" [queryParams]="{ open: order.id }">{{ order.orderNumber }}</a>
-              <span class="status" [attr.data-status]="order.status">{{ order.status }}</span>
+              <span class="customer">{{ order.customerName }}</span>
+              <span class="status" [attr.data-status]="order.status">{{ statusLabel(order.status) }}</span>
               <span class="u-mono amount" translate="no">KWD {{ order.total }}</span>
               <time [attr.datetime]="order.createdAt">{{ order.createdAt | date:'short' }}</time>
             </li>
@@ -70,8 +73,24 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
         </ul>
       </section>
 
-      @if (sync(); as summary) {
-        <section class="panel" aria-labelledby="sync-heading">
+      @if (stock(); as st) {
+        <section class="panel" aria-labelledby="stock-heading">
+          <div class="panel-head">
+            <h2 id="stock-heading">Stock alerts</h2>
+            <a routerLink="/admin/inventory">Inventory</a>
+          </div>
+          <div class="stock-alerts">
+            <a routerLink="/admin/inventory" [queryParams]="{ filter: 'OUT' }" data-tone="danger" [class.zero]="!st.out">
+              <strong class="u-mono">{{ st.out }}</strong><span>Out of stock</span></a>
+            <a routerLink="/admin/inventory" [queryParams]="{ filter: 'LOW' }" data-tone="warn" [class.zero]="!st.low">
+              <strong class="u-mono">{{ st.low }}</strong><span>Low stock</span></a>
+            <a routerLink="/admin/inventory" [queryParams]="{ filter: 'RESERVED' }" [class.zero]="!st.reserved">
+              <strong class="u-mono">{{ st.reserved }}</strong><span>Reserved for orders</span></a>
+          </div>
+        </section>
+      }
+
+      @if (sync(); as summary) {        <section class="panel" aria-labelledby="sync-heading">
           <div class="panel-head">
             <h2 id="sync-heading">Manager.io sync</h2>
             <span class="pill" [class.pill--ok]="summary.enabled">{{ summary.enabled ? 'Enabled' : 'Disabled' }}</span>
@@ -118,7 +137,7 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
     .panel-head h2 { margin: 0; font-size: 1rem; }
     .panel a { color: var(--accent-coral); }
     .feed { list-style: none; padding-inline-start: 0; margin-block: .75rem 0; }
-    .feed li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 1rem; align-items: center; padding: .55rem .5rem;
+    .feed li { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 1rem; align-items: center; padding: .55rem .5rem;
       border-block-end: 1px solid var(--border-hairline); border-radius: .4rem;
       transition: background-color var(--duration-slow) var(--ease-out); }
     .feed li:hover { background: rgb(255 255 255 / 3%); }
@@ -126,6 +145,17 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
     .feed time { color: var(--text-secondary); font-size: .85rem; }
     .pill { font-size: .78rem; padding: .15rem .6rem; border-radius: 1rem; background: var(--status-danger-subtle); color: var(--status-danger); }
     .pill--ok { background: var(--status-ok-subtle); color: var(--status-ok); }
+    .feed .customer { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stock-alerts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-block-start: .9rem; }
+    .stock-alerts a { display: grid; gap: .15rem; padding: .7rem .8rem; border-radius: .6rem; text-decoration: none;
+      color: var(--text-secondary); font-size: .8rem; border: 1px solid var(--border-hairline);
+      border-block-start: 2px solid var(--alert-tone, var(--border-strong)); }
+    .stock-alerts a:hover { border-color: var(--alert-tone, var(--border-strong)); }
+    .stock-alerts a strong { color: var(--alert-tone, var(--text-primary)); font-size: 1.5rem; }
+    .stock-alerts a[data-tone='danger'] { --alert-tone: var(--status-danger); }
+    .stock-alerts a[data-tone='warn'] { --alert-tone: var(--status-warn); }
+    .stock-alerts a.zero { --alert-tone: var(--border-strong); }
+    .stock-alerts a.zero strong { color: var(--text-secondary); }
     .sync-stats { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-block: 1rem; }
     .sync-stats dt { color: var(--text-secondary); font-size: .8rem; }
     .sync-stats dd { margin: 0; font-size: 1.5rem; }
@@ -133,6 +163,7 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
       .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .panel, .feed-panel { grid-column: 1 / -1; }
       .feed li { grid-template-columns: 1fr auto; }
+      .feed .customer { display: none; }
     }
   `],
 })export class Dashboard implements OnInit {
@@ -146,6 +177,8 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
   readonly stats = signal<OrderStats | null>(null);
   readonly fresh = signal<Set<string>>(new Set());
   readonly sync = signal<SyncSummary | null>(null);
+  readonly stock = signal<{ out: number; low: number; reserved: number } | null>(null);
+  private readonly http = inject(HttpClient);
   readonly liveStatus = signal('');
   readonly error = signal('');
   private known = new Map<string, string>();
@@ -154,7 +187,23 @@ interface SyncSummary { enabled: boolean; deadLetters: string; drift: string }
   async ngOnInit(): Promise<void> {
     await this.loadOrders();
     listenToOrderStream(this.destroyRef, () => void this.loadOrders(), message => this.liveStatus.set(message));
+    void this.loadStock();
     if (this.session.hasAny(['ADMIN'])) await this.loadSync();
+  }
+
+  statusLabel(status: OrderSummary['status']): string {
+    return { AWAITING_PAYMENT_LINK: 'Awaiting payment link', PAYMENT_LINK_SENT: 'Payment link sent',
+      ORDER_CONFIRMED: 'Confirmed', CANCELLED: 'Cancelled' }[status];
+  }
+
+  private async loadStock(): Promise<void> {
+    try {
+      const summary = await firstValueFrom(this.http.get<{ counts: { out: number; low: number; reserved: number } }>(
+        '/api/admin/inventory/summary'));
+      this.stock.set(summary.counts);
+    } catch {
+      // Stock alerts are optional on the dashboard.
+    }
   }
 
   private async loadOrders(): Promise<void> {

@@ -64,7 +64,7 @@ interface StockItem {
     .grow { flex: 1 1 14rem; }
     .managed { margin: 0; padding: .6rem .8rem; border-inline-start: 3px solid var(--accent-coral); background: var(--bg-surface); }
     .hint { margin: 0; color: var(--text-secondary); font-size: .85rem; }
-    .bad { color: var(--danger, #c0392b); }
+    .bad { color: var(--status-danger); }
   `],
 })
 export class ProductStockPanel {

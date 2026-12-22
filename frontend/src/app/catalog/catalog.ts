@@ -3,6 +3,9 @@ import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import { ApplicationRef, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { LowercaseInput } from '../shared/lowercase-input';
+import { AsciiDigitsInput } from '../shared/ascii-digits';
+import { PHONE_PREFIX } from '../shared/phone';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { errorMessage } from '../admin/staff-api';
@@ -26,7 +29,7 @@ interface CategoryNode extends Category { children: CategoryNode[] }
 
 @Component({
   selector: 'app-catalog',
-  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette, PriceTag, ProductPricingPanel, ProductStockPanel,
+  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette, PriceTag, ProductPricingPanel, ProductStockPanel, LowercaseInput, AsciiDigitsInput,
     ProductFiltersPanel, UiSelect],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog.discovery.scss', './catalog.device.scss'],
@@ -100,7 +103,7 @@ export class Catalog implements OnInit {
   readonly contactLoaded = signal(false);
   readonly inquiryChallenge = signal<{ id: string; image: string } | null>(null);
   challengeAnswer = '';
-  inquiry = { name: '', phone: '', email: '', message: '', website: '' };
+  inquiry = { name: '', phone: PHONE_PREFIX, email: '', message: '', website: '' };
   readonly tree = computed(() => {
     const filter = this.categoryFilter().trim().toLowerCase();
     const categories = this.categories();
@@ -139,7 +142,15 @@ export class Catalog implements OnInit {
         return;
       }
       if (!this.admin) this.readUrlState();
+      else {
+        const params = this.route.snapshot.queryParamMap;
+        this.search = this.searchText = (params.get('q') ?? '').slice(0, 100);
+        this.searchTerm.set(this.search);
+      }
       await Promise.all([this.loadProducts(), this.loadFacets()]);
+      // Staff pages link to a product's editor with ?edit=<productId>.
+      const edit = this.admin ? this.route.snapshot.queryParamMap.get('edit') : null;
+      if (edit) this.editProduct(await this.api.product(edit));
     } catch (error) {
       await this.showError(error);
     }
@@ -356,7 +367,7 @@ export class Catalog implements OnInit {
           challengeId: this.inquiryChallenge()?.id, challengeAnswer: this.challengeAnswer,
         } : {}),
       });
-      this.inquiry = { name: '', phone: '', email: '', message: '', website: '' };
+      this.inquiry = { name: '', phone: PHONE_PREFIX, email: '', message: '', website: '' };
       this.inquiryChallenge.set(null);
       this.challengeAnswer = '';
       this.notice.set('Your inquiry was submitted for staff follow-up.');

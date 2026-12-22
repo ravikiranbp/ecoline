@@ -43,7 +43,7 @@ class SecurityConfiguration {
         return username -> {
             var users = jdbc.query("""
                     select id, email, password_hash, enabled, security_version
-                    from users where email = lower(?)
+                    from users where email = lower(trim(?))
                     """, (rs, row) -> new UserRow(rs.getObject("id", java.util.UUID.class),
                         rs.getString("email"), rs.getString("password_hash"),
                         rs.getBoolean("enabled"), rs.getLong("security_version")), username);
