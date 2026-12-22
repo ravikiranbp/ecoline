@@ -74,6 +74,7 @@
 
 <app-cart-drawer />
 <app-toast-host />
+<app-confirm-host />
 
 @if (device.canSwitchView() && device.preference() === 'desktop') {
   <button type="button" class="mobile-site-pill" (click)="device.setPreference('auto')">Switch to mobile site</button>

@@ -11,10 +11,11 @@ import { PageTranslator } from './core/i18n/page-translator';
 import { ToastHost } from './core/toast';
 import { DeviceService } from './core/device';
 import { MobileNav } from './core/mobile-nav';
+import { ConfirmHost } from './shared/confirm-dialog';
 import { CustomerSession } from './customer/customer-session';
 
 @Component({
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer, ToastHost, MobileNav],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, OrderReminders, CartDrawer, ToastHost, MobileNav, ConfirmHost],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',

@@ -2,6 +2,7 @@ package com.store.catalog;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,9 +21,10 @@ public class ProductLookup {
     public Map<UUID, String> names(Collection<UUID> ids) {
         var names = new HashMap<UUID, String>();
         if (ids.isEmpty()) return names;
-        jdbc.query("select id, name from products where id = any (?)",
-                rs -> { names.put(rs.getObject(1, UUID.class), rs.getString(2)); },
-                (Object) ids.toArray(UUID[]::new));
+        new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(
+                "select id, name from products where id in (:ids)",
+                new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("ids", List.copyOf(ids)),
+                rs -> { names.put(rs.getObject(1, UUID.class), rs.getString(2)); });
         return names;
     }
 }

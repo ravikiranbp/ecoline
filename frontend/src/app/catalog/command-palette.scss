@@ -169,3 +169,6 @@ kbd {
 }
 
 @keyframes palette-sheet-in { from { transform: translateY(calc(100% * var(--motion))); } }
+
+.term-icon { flex: none; color: var(--text-muted); }
+li.active .term-icon { color: var(--accent-coral); }

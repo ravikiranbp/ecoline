@@ -135,6 +135,10 @@
       </ul>
     </ng-template>
     @if (!categories().length) { <p>No categories available yet.</p> }
+    @if (!admin && device.device() === 'desktop') {
+      <app-product-filters class="sidebar-filters" [facets]="facets()" [value]="filters()" [channel]="channel()"
+                           (change)="setFilters($event)" />
+    }
   </aside>
 
   <section class="products" aria-labelledby="products-heading">
@@ -147,12 +151,43 @@
       </button>
     </div>
     <h2 id="products-heading">{{ admin ? 'Products' : 'Shop products' }}</h2>
+    @if (!admin) {
+      <div class="results-bar">
+        <p class="result-count" role="status">
+          @if (facets(); as f) { {{ f.total }} {{ f.total === 1 ? 'product' : 'products' }} }
+        </p>
+        <div class="results-actions">
+          @if (device.device() !== 'desktop') {
+            <button type="button" class="btn filter-button" (click)="filtersOpen.set(true)" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M4 6h16M7 12h10M10 18h4"/>
+              </svg>
+              Filters @if (filterCount()) { <span class="filter-count u-mono">{{ filterCount() }}</span> }
+            </button>
+          }
+          <label class="sort">
+            <span>Sort by</span>
+            <app-select [ngModel]="sort()" (ngModelChange)="setSort($event)" [options]="sortOptions()" ariaLabel="Sort by" />
+          </label>
+        </div>
+      </div>
+      @if (chips().length) {
+        <div class="active-filters" aria-label="Active filters">
+          @for (chip of chips(); track chip.label) {
+            <button type="button" class="active-chip" (click)="removeChip(chip.remove)" [attr.aria-label]="'Remove filter ' + chip.label">
+              <span data-mt>{{ chip.label }}</span> <span aria-hidden="true">✕</span></button>
+          }
+          <button type="button" class="link-button" (click)="setFilters({ minPrice: null, maxPrice: null, brands: [], minRating: null, inStock: false, attributes: {} })">Clear all</button>
+        </div>
+      }
+    }
     @if (loading()) { <p role="status">Loading products...</p> }
     @if (!loading() && products().length === 0) { <p>No products found.</p> }
     <div class="product-grid">
       @for (product of products(); track product.id; let i = $index) {
         <article class="card" appSpotlightBorder animate.enter="fx-rise-in" [style.animation-delay.ms]="i < 12 ? i * 35 : 0">
           <div class="media">
+            @if (!admin && product.bestSeller) { <span class="ribbon">Best seller</span> }
             <button type="button" class="product-image" (click)="openProduct(product)" [attr.aria-label]="'View ' + product.name">
               @if (visibleImage(product); as image) {
                 <img [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="320" height="240" loading="lazy">
@@ -178,6 +213,14 @@
             @if (admin && !product.active) { <span class="tag">Inactive</span> }
             <p class="sku u-mono">SKU {{ product.sku }}</p>
             <h3 data-mt>{{ product.name }}</h3>
+            @if (!admin && product.rating) {
+              <p class="rating" [attr.aria-label]="'Rated ' + product.rating + ' out of 5'">
+                <span class="stars" aria-hidden="true"><span class="stars-base">★★★★★</span><span class="stars-fill"
+                      [style.inline-size.%]="ratingFill(product.rating)">★★★★★</span></span>
+                <span class="u-mono">{{ product.rating }}</span>
+              </p>
+            }
+            @if (!admin && product.boughtLastMonth) { <p class="bought">{{ product.boughtLastMonth }}+ bought in past month</p> }
             <p class="snippet" data-mt>{{ product.description || 'Product details available.' }}</p>
             @if (!admin && channel() === 'RETAIL') {
               <p class="stock">
@@ -209,7 +252,20 @@
 </div>
 
 <app-command-palette [categories]="categories()" [channel]="channel()" [admin]="admin"
-                     (pickProduct)="openProduct($event)" (pickCategory)="pickCategory($event)" />
+                     (pickProduct)="openProduct($event)" (pickCategory)="pickCategory($event)" (pickSearch)="searchFor($event)" />
+
+@if (filtersOpen()) {
+  <div class="sheet-scrim" (click)="filtersOpen.set(false)" aria-hidden="true" animate.enter="fx-fade-in" animate.leave="fx-fade-out"></div>
+  <section class="filter-sheet" role="dialog" aria-modal="true" aria-label="Filters" animate.enter="sheet-up" animate.leave="sheet-down"
+           (keydown.escape)="filtersOpen.set(false)">
+    <div class="filter-sheet-body">
+      <app-product-filters [facets]="facets()" [value]="filters()" [channel]="channel()" (change)="setFilters($event)" />
+    </div>
+    <div class="filter-sheet-footer">
+      <button type="button" class="btn btn--primary" (click)="filtersOpen.set(false)">Show results</button>
+    </div>
+  </section>
+}
 </div>
 
 @if (selected(); as product) {
@@ -312,18 +368,13 @@
         <input id="product-name" name="name" [(ngModel)]="draft.name" maxlength="300" required>
         <label for="product-sku">SKU</label>
         <input id="product-sku" name="sku" [(ngModel)]="draft.sku" maxlength="100" required>
+        <label for="product-brand">Brand (optional, used for the storefront brand filter)</label>
+        <input id="product-brand" name="brand" [(ngModel)]="draft.brand" maxlength="100">
         <label for="product-category">Category</label>
-        <select id="product-category" name="category" [(ngModel)]="draft.categoryId" required>
-          @for (category of categories(); track category.id) {
-            <option [value]="category.id">{{ category.name }}{{ category.active ? '' : ' (inactive)' }}</option>
-          }
-        </select>
+        <app-select inputId="product-category" name="category" [(ngModel)]="draft.categoryId" required
+                    [options]="categoryOptions()" placeholder="Select a category" />
         <label for="product-channel">Storefront channel</label>
-        <select id="product-channel" name="channel" [(ngModel)]="draft.storefrontChannel">
-          <option value="BOTH">Retail and corporate</option>
-          <option value="RETAIL">Retail only</option>
-          <option value="CORPORATE">Corporate only</option>
-        </select>
+        <app-select inputId="product-channel" name="channel" [(ngModel)]="draft.storefrontChannel" [options]="visibilityOptions" />
         <label for="product-description">Description</label>
         <textarea id="product-description" name="description" [(ngModel)]="draft.description" maxlength="10000"></textarea>
         <label for="product-specifications">Technical specifications</label>
@@ -334,9 +385,7 @@
         @for (tier of draft.prices; track $index; let i = $index) {
           <div class="price-row">
             <label>Channel
-              <select [name]="'price-channel-' + i" [(ngModel)]="tier.channel">
-                <option value="RETAIL">Retail</option><option value="CORPORATE">Corporate</option>
-              </select>
+              <app-select [name]="'price-channel-' + i" [(ngModel)]="tier.channel" [options]="channelOptions" ariaLabel="Price channel" />
             </label>
             <label>Minimum quantity
               <input type="number" [name]="'price-quantity-' + i" [(ngModel)]="tier.minQuantity" min="1" step="1" required>
@@ -398,12 +447,7 @@
         <input id="category-slug" name="slug" [(ngModel)]="draft.slug" maxlength="200"
                pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
         <label for="category-parent">Parent category</label>
-        <select id="category-parent" name="parent" [(ngModel)]="draft.parentId">
-          <option [ngValue]="null">None</option>
-          @for (category of categories(); track category.id) {
-            @if (category.id !== editingCategoryId) { <option [ngValue]="category.id">{{ category.name }}</option> }
-          }
-        </select>
+        <app-select inputId="category-parent" name="parent" [(ngModel)]="draft.parentId" [options]="parentOptions()" />
         <label for="category-sort">Sort order</label>
         <input id="category-sort" type="number" name="sortOrder" [(ngModel)]="draft.sortOrder" required step="1">
         <label class="check"><input type="checkbox" name="active" [(ngModel)]="draft.active"> Category active</label>

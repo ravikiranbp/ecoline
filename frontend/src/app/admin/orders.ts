@@ -1,16 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
 import { errorMessage } from './staff-api';
+import { ConfirmService } from '../shared/confirm-dialog';
+import { UiSelect } from '../shared/ui-select';
 import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOrderStream } from './orders-api';
 
 @Component({
   selector: 'app-orders',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, UiSelect],
   template: `
     <header class="head">
       <p class="eyebrow">Pay via Link</p>
@@ -103,10 +105,8 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
               <form #assignmentForm="ngForm" (ngSubmit)="assign(order.id)">
                 <label for="order-assignee">Assign staff member</label>
                 <div class="row">
-                  <select id="order-assignee" name="assignee" [(ngModel)]="assignee" required>
-                    <option value="">Select staff</option>
-                    @for (user of assignees(); track user.id) { <option [value]="user.id">{{ user.displayName }}</option> }
-                  </select>
+                  <app-select inputId="order-assignee" name="assignee" [(ngModel)]="assignee" required
+                              [options]="assigneeOptions()" placeholder="Select staff" />
                   <button type="submit" class="btn" [disabled]="busy() || assignmentForm.invalid">Assign</button>
                 </div>
               </form>
@@ -126,6 +126,7 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
 })export class Orders implements OnInit {
   private readonly api = inject(OrdersApi);
   private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   readonly orders = signal<OrderSummary[]>([]);
@@ -133,6 +134,7 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
   readonly selected = signal<Order | null>(null);
   readonly capabilities = signal<OrderCapabilities | null>(null);
   readonly assignees = signal<Assignee[]>([]);
+  readonly assigneeOptions = computed(() => this.assignees().map(user => ({ value: user.id, label: user.displayName })));
   readonly error = signal('');
   readonly notice = signal('');
   readonly busy = signal(false);
@@ -221,12 +223,18 @@ import { Assignee, Order, OrderCapabilities, OrderSummary, OrdersApi, listenToOr
     await this.update(() => this.api.assign(id, this.assignee), 'Order assigned.');
   }
   async change(id: string, action: 'link-sent' | 'confirm' | 'cancel' | 'confirm-after-cancellation'): Promise<void> {
-    if ((action === 'confirm' || action === 'cancel' || action === 'confirm-after-cancellation')
-        && !window.confirm(action === 'confirm'
-          ? 'Confirm that you have verified payment? This deducts stock.'
-          : action === 'confirm-after-cancellation'
-            ? 'Have you verified payment? Confirming this cancelled order checks and deducts available stock.'
-            : 'Cancel this order and release its stock reservation?')) return;
+    const question = action === 'confirm'
+      ? { title: 'Confirm payment?', message: 'Confirm that you have verified payment. This deducts stock.',
+          confirmLabel: 'Confirm payment' }
+      : action === 'confirm-after-cancellation'
+        ? { title: 'Confirm payment after cancellation?',
+            message: 'Have you verified payment? Confirming this cancelled order checks and deducts available stock.',
+            confirmLabel: 'Confirm payment' }
+        : action === 'cancel'
+          ? { title: 'Cancel this order?', message: 'Its stock reservation will be released.', confirmLabel: 'Cancel order',
+              cancelLabel: 'Keep order', tone: 'danger' as const }
+          : null;
+    if (question && !(await this.confirm.ask(question))) return;
     await this.update(() => this.api.transition(id, action), 'Order updated.');
   }
   async copy(order: Order): Promise<void> {

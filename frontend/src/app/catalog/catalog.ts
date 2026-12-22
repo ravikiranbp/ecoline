@@ -12,16 +12,21 @@ import { CorporateApi } from '../corporate/corporate-api';
 import { SpotlightBorder } from '../shared/spotlight-border';
 import { CategoryIcon } from './category-icon';
 import { CommandPalette } from './command-palette';
-import { CatalogApi, Category, CategoryInput, Channel, Product, ProductImage, ProductInput } from './catalog-api';
+import { CatalogApi, Category, CategoryInput, Channel, Facets, NO_FILTERS, Product, ProductFilters, ProductImage, ProductInput,
+  ProductSort, activeFilterCount } from './catalog-api';
+import { DeviceService } from '../core/device';
+import { ProductFiltersPanel } from './product-filters';
+import { SelectOption, UiSelect } from '../shared/ui-select';
 import { productLink, specRows } from './product-format';
 
 interface CategoryNode extends Category { children: CategoryNode[] }
 
 @Component({
   selector: 'app-catalog',
-  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette],
+  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette,
+    ProductFiltersPanel, UiSelect],
   templateUrl: './catalog.html',
-  styleUrls: ['./catalog.scss', './catalog.device.scss'],
+  styleUrls: ['./catalog.scss', './catalog.discovery.scss', './catalog.device.scss'],
 })
 export class Catalog implements OnInit {
   private readonly api = inject(CatalogApi);
@@ -41,6 +46,49 @@ export class Catalog implements OnInit {
   readonly categoryFilter = signal('');
   readonly cursor = signal<string | null>(null);
   readonly selected = signal<Product | null>(null);
+  protected readonly device = inject(DeviceService);
+  readonly visibilityOptions: SelectOption[] = [
+    { value: 'BOTH', label: 'Retail and corporate' }, { value: 'RETAIL', label: 'Retail only' },
+    { value: 'CORPORATE', label: 'Corporate only' },
+  ];
+  readonly channelOptions: SelectOption[] = [{ value: 'RETAIL', label: 'Retail' }, { value: 'CORPORATE', label: 'Corporate' }];
+  readonly categoryOptions = computed<SelectOption[]>(() => this.categories()
+    .map(category => ({ value: category.id, label: category.name + (category.active ? '' : ' (inactive)') })));
+  readonly sort = signal<ProductSort>('FEATURED');
+  readonly filters = signal<ProductFilters>(NO_FILTERS);
+  readonly facets = signal<Facets | null>(null);
+  readonly filtersOpen = signal(false);
+  readonly filterCount = computed(() => activeFilterCount(this.filters()));
+  readonly sortOptions = computed(() => {
+    const options: { value: ProductSort; label: string }[] = [{ value: 'FEATURED', label: 'Featured' }];
+    if (this.searchTerm()) options.push({ value: 'RELEVANCE', label: 'Best match' });
+    if (this.channel() === 'RETAIL') {
+      options.push({ value: 'PRICE_ASC', label: 'Price: low to high' }, { value: 'PRICE_DESC', label: 'Price: high to low' });
+    }
+    options.push({ value: 'RATING', label: 'Customer rating' }, { value: 'NEWEST', label: 'Newest arrivals' },
+      { value: 'BEST_SELLING', label: 'Best sellers' });
+    return options;
+  });
+  /** Removable chips for the active filters. */
+  readonly chips = computed(() => {
+    const filters = this.filters();
+    const chips: { label: string; remove: Partial<ProductFilters> }[] = [];
+    if (filters.minPrice || filters.maxPrice) {
+      chips.push({ label: 'KWD ' + (filters.minPrice ?? '0') + ' – ' + (filters.maxPrice ?? '∞'), remove: { minPrice: null, maxPrice: null } });
+    }
+    if (filters.minRating) chips.push({ label: filters.minRating + '★ & up', remove: { minRating: null } });
+    if (filters.inStock) chips.push({ label: 'In stock only', remove: { inStock: false } });
+    for (const brand of filters.brands) chips.push({ label: brand, remove: { brands: filters.brands.filter(item => item !== brand) } });
+    for (const [name, values] of Object.entries(filters.attributes)) {
+      for (const value of values) {
+        const attributes = { ...filters.attributes, [name]: values.filter(item => item !== value) };
+        if (!attributes[name].length) delete attributes[name];
+        chips.push({ label: name + ': ' + value, remove: { attributes } });
+      }
+    }
+    return chips;
+  });
+  private readonly searchTerm = signal('');
   readonly error = signal('');
   readonly notice = signal('');
   readonly loading = signal(false);
@@ -72,8 +120,10 @@ export class Catalog implements OnInit {
   constructor() {
     this.searches.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed())
       .subscribe(value => {
-        this.search = value;
-        void this.loadProducts();
+        this.search = value.trim();
+        this.searchTerm.set(this.search);
+        if (!this.search && this.sort() === 'RELEVANCE') this.sort.set('FEATURED');
+        this.refresh(true);
       });
   }
 
@@ -81,11 +131,104 @@ export class Catalog implements OnInit {
     try {
       this.categories.set(await this.api.categories(this.admin));
       const quote = this.admin ? null : this.route.snapshot.queryParamMap.get('quote');
-      if (quote) await this.openQuote(quote);
-      else await this.loadProducts();
+      if (quote) {
+        await this.openQuote(quote);
+        return;
+      }
+      if (!this.admin) this.readUrlState();
+      await Promise.all([this.loadProducts(), this.loadFacets()]);
     } catch (error) {
       await this.showError(error);
     }
+  }
+
+  /** Parent choices for the category form (a category cannot be its own parent). */
+  parentOptions(): SelectOption[] {
+    return [{ value: null, label: 'None' }, ...this.categories()
+      .filter(category => category.id !== this.editingCategoryId)
+      .map(category => ({ value: category.id, label: category.name }))];
+  }
+
+  /** Width (%) of the filled part of a 5-star row for an average such as "4.3". */
+  ratingFill(rating: string | null | undefined): number {
+    return rating ? Math.max(0, Math.min(100, Number(rating) * 20)) : 0;
+  }
+
+  setSort(sort: ProductSort): void {
+    this.sort.set(sort);
+    this.refresh(false);
+  }
+
+  setFilters(filters: ProductFilters): void {
+    this.filters.set(filters);
+    this.refresh(false);
+  }
+
+  removeChip(remove: Partial<ProductFilters>): void {
+    this.setFilters({ ...this.filters(), ...remove });
+  }
+
+  /** Runs a full search from a suggestion (command palette) and shows the results. */
+  searchFor(term: string): void {
+    this.searchText = term;
+    this.search = term;
+    this.searchTerm.set(term);
+    this.refresh(true);
+    setTimeout(() => this.scrollToProducts());
+  }
+
+  /** Reloads results (and facets when the result base changed) and mirrors the state in the URL. */
+  private refresh(baseChanged: boolean): void {
+    void this.loadProducts();
+    if (baseChanged) void this.loadFacets();
+    if (!this.admin) this.writeUrlState();
+  }
+
+  private async loadFacets(): Promise<void> {
+    if (this.admin) return;
+    try {
+      this.facets.set(await this.api.facets(this.channel(), this.search, this.categoryId()));
+    } catch {
+      this.facets.set(null);
+    }
+  }
+
+  /** Storefront state lives in the URL so Back from a product page restores search, filters and sort. */
+  private readUrlState(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const sorts: ProductSort[] = ['FEATURED', 'RELEVANCE', 'PRICE_ASC', 'PRICE_DESC', 'RATING', 'NEWEST', 'BEST_SELLING'];
+    const sort = params.get('sort') as ProductSort | null;
+    const attributes: Record<string, string[]> = {};
+    for (const attr of params.getAll('attr')) {
+      const separator = attr.indexOf(':');
+      if (separator > 0) (attributes[attr.slice(0, separator)] ??= []).push(attr.slice(separator + 1));
+    }
+    const rating = Number(params.get('rating'));
+    const price = (value: string | null) => value && /^\d{1,9}(\.\d{1,3})?$/.test(value) ? Number(value).toFixed(3) : null;
+    this.channel.set(params.get('channel') === 'corporate' ? 'CORPORATE' : 'RETAIL');
+    this.categoryId.set(params.get('cat'));
+    this.search = (params.get('q') ?? '').slice(0, 100);
+    this.searchText = this.search;
+    this.searchTerm.set(this.search);
+    this.sort.set(sort && sorts.includes(sort) ? sort : 'FEATURED');
+    this.filters.set({
+      minPrice: price(params.get('min')), maxPrice: price(params.get('max')), brands: params.getAll('brand').slice(0, 20),
+      minRating: rating >= 1 && rating <= 4 ? rating : null, inStock: params.get('stock') === '1', attributes,
+    });
+    if (this.channel() === 'CORPORATE' && !this.contactLoaded()) void this.loadContactOptions();
+  }
+
+  private writeUrlState(): void {
+    const filters = this.filters();
+    const queryParams: Record<string, string | string[] | null> = {
+      channel: this.channel() === 'CORPORATE' ? 'corporate' : null, cat: this.categoryId(), q: this.search || null,
+      sort: this.sort() === 'FEATURED' ? null : this.sort(), min: filters.minPrice, max: filters.maxPrice,
+      brand: filters.brands.length ? filters.brands : null, rating: filters.minRating ? String(filters.minRating) : null,
+      stock: filters.inStock ? '1' : null,
+      attr: Object.entries(filters.attributes).flatMap(([name, values]) => values.map(value => name + ':' + value)),
+    };
+    if (!(queryParams['attr'] as string[]).length) queryParams['attr'] = null;
+    void this.router.navigate([], { queryParams, replaceUrl: true });
   }
 
   /** Storefront: open the full product page. Admin: keep the in-place details/edit dialog. */
@@ -159,14 +302,18 @@ export class Catalog implements OnInit {
   }
   chooseCategory(id: string | null): void {
     this.categoryId.set(id);
-    void this.loadProducts();
+    if (this.admin) void this.loadProducts();
+    else this.refresh(true);
   }
   chooseChannel(channel: Channel): void {
     this.channel.set(channel);
     this.selected.set(null);
     this.notice.set('');
     if (channel === 'CORPORATE' && !this.contactLoaded()) void this.loadContactOptions();
-    void this.loadProducts();
+    this.filters.set(NO_FILTERS);
+    if (channel === 'CORPORATE' && (this.sort() === 'PRICE_ASC' || this.sort() === 'PRICE_DESC')) this.sort.set('FEATURED');
+    if (this.admin) void this.loadProducts();
+    else this.refresh(true);
   }
 
   private async loadContactOptions(): Promise<void> {
@@ -230,7 +377,8 @@ export class Catalog implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
-      const page = await this.api.products(this.admin, this.channel(), this.search, this.categoryId(), after);
+      const page = await this.api.products(this.admin, this.channel(), this.search, this.categoryId(), after,
+        this.sort(), this.filters());
       if (requestId !== this.requestId) return false;
       this.products.set(after ? [...this.products(), ...page.items] : page.items);
       this.cursor.set(page.nextCursor);
@@ -264,7 +412,7 @@ export class Catalog implements OnInit {
     this.notice.set('');
     this.productId = null;
     this.productDraft = {
-      categoryId: this.categoryId() ?? this.categories()[0]?.id ?? '', sku: '', name: '',
+      categoryId: this.categoryId() ?? this.categories()[0]?.id ?? '', sku: '', name: '', brand: null,
       description: '', specifications: '', active: false, storefrontChannel: 'BOTH',
       version: 0, prices: [
         { channel: 'RETAIL', minQuantity: 1, unitPrice: '0.000' },
@@ -279,7 +427,7 @@ export class Catalog implements OnInit {
     this.notice.set('');
     this.productId = product.id;
     this.productDraft = {
-      categoryId: product.categoryId, sku: product.sku, name: product.name,
+      categoryId: product.categoryId, sku: product.sku, name: product.name, brand: product.brand ?? null,
       description: product.description, specifications: product.specifications, active: product.active,
       storefrontChannel: product.storefrontChannel, version: product.version,
       prices: product.prices.map(price => ({ ...price })),

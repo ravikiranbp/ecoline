@@ -68,10 +68,16 @@
           <span class="stars-fill" [style.inline-size.%]="fill(summary()?.average ?? null)">★★★★★</span>
         </span>
         @if (summary(); as s) {
-          @if (s.count) { <span><strong class="u-mono">{{ s.average }}</strong> · {{ s.count }} {{ s.count === 1 ? 'review' : 'reviews' }}</span> }
+          @if (s.count) { <strong class="u-mono">{{ s.average }}</strong> }
           @else { <span class="muted">No reviews yet</span> }
         }
       </a>
+      @if (p.bestSeller || p.boughtLastMonth) {
+        <p class="signals">
+          @if (p.bestSeller) { <span class="best-seller">Best seller</span> }
+          @if (p.boughtLastMonth) { <span class="bought">{{ p.boughtLastMonth }}+ bought in past month</span> }
+        </p>
+      }
 
       @if (channel() === 'CORPORATE') {
         <div class="price-block">

@@ -1,0 +1,132 @@
+// Themed select: trigger matches the site's inputs; the list matches the smoked-glass menus and sheets.
+:host { position: relative; display: inline-block; min-inline-size: 8rem; }
+:host(.is-open) { z-index: var(--z-drawer); }
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding-block: 0.45rem;
+  padding-inline: 0.85rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+
+  &:hover:not(:disabled) { border-color: var(--accent-coral); }
+  &:focus-visible { outline: none; border-color: var(--accent-coral); box-shadow: 0 0 0 3px var(--accent-coral-subtle); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+
+:host(.is-open) .trigger { border-color: var(--accent-coral); box-shadow: 0 0 0 3px var(--accent-coral-subtle); }
+
+.value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.placeholder { color: var(--text-muted); }
+
+.chevron {
+  flex: none;
+  color: var(--text-secondary);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+:host(.is-open) .chevron { transform: rotate(180deg); color: var(--accent-coral); }
+
+// Popover list -----------------------------------------------------------------------------------------
+.panel {
+  position: fixed;
+  z-index: calc(var(--z-drawer) + 10);
+  max-inline-size: calc(100vw - 16px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: rgba(33, 33, 37, 0.96);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 50%), var(--highlight-inset);
+  transform-origin: top center;
+
+  &.up { transform-origin: bottom center; }
+}
+
+ul {
+  max-block-size: 20rem;
+  margin: 0;
+  padding: 0.35rem;
+  overflow-y: auto;
+  list-style: none;
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-block-size: 2.4rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast, 120ms) var(--ease-out), color var(--duration-fast, 120ms) var(--ease-out);
+
+  &.active { color: var(--text-primary); background: var(--bg-surface-elevated); }
+  &.selected { color: var(--text-primary); font-weight: 600; }
+  &.selected svg { flex: none; color: var(--accent-coral); }
+}
+
+.panel-in { animation: select-in var(--duration-base) var(--ease-out) backwards; }
+.panel-out { animation: select-out var(--duration-fast, 120ms) var(--ease-in-out) forwards; }
+@keyframes select-in { from { opacity: 0; transform: translateY(calc(-6px * var(--motion))) scale(0.98); } }
+@keyframes select-out { to { opacity: 0; transform: translateY(calc(-4px * var(--motion))); } }
+
+// Phone: bottom sheet -----------------------------------------------------------------------------------
+.scrim { position: fixed; inset: 0; z-index: calc(var(--z-drawer) + 9); background: rgba(10, 10, 12, 0.55); }
+
+.panel.sheet {
+  inset-block: auto 0;
+  inset-inline: 0;
+  max-inline-size: none;
+  border-block-end: 0;
+  border-radius: 20px 20px 0 0;
+  padding-block-end: env(safe-area-inset-bottom);
+  box-shadow: 0 -8px 32px rgb(0 0 0 / 45%);
+
+  &::before {
+    content: '';
+    display: block;
+    inline-size: 2.5rem;
+    block-size: 4px;
+    margin: 0.6rem auto 0;
+    border-radius: var(--radius-pill);
+    background: var(--border-strong);
+  }
+
+  ul { max-block-size: 60dvh; padding: 0.5rem 0.75rem 1rem; }
+  li { min-block-size: 52px; font-size: 1rem; }
+  &.panel-in { animation-name: select-sheet-in; }
+  &.panel-out { animation-name: select-sheet-out; }
+}
+
+.sheet-title {
+  margin: 0.75rem 1.25rem 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@keyframes select-sheet-in { from { transform: translateY(calc(100% * var(--motion))); } }
+@keyframes select-sheet-out { to { transform: translateY(calc(100% * var(--motion))); opacity: 0.6; } }
+
+:host-context([data-device='phone']) .trigger,
+:host-context([data-device='tablet']) .trigger { min-block-size: 44px; }
+:host-context([data-device='tablet']) li { min-block-size: 44px; }

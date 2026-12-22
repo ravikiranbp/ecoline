@@ -73,6 +73,10 @@ class SampleCatalogSeeder implements ApplicationRunner {
             price(productId, "RETAIL", 1, item.retail());
             price(productId, "RETAIL", 5, item.retailBulk());
             price(productId, "CORPORATE", 1, item.corporate());
+            for (var attribute : ProductService.attributes(item.specifications()).entrySet()) {
+                jdbc.update("insert into product_attributes (product_id, name, value) values (?, ?, ?)",
+                        productId, attribute.getKey(), attribute.getValue());
+            }
         }
         log.info("event=sample_catalog_seeded categories_inserted={} products_inserted={}", categories, products);
     }

@@ -28,6 +28,7 @@ export interface Product {
   categoryId: string;
   sku: string;
   name: string;
+  brand?: string | null;
   description: string;
   specifications: string;
   active: boolean;
@@ -36,9 +37,36 @@ export interface Product {
   prices: Price[];
   images: ProductImage[];
   inStock: boolean | null;
+  /** Average approved rating ("4.3"), or null when there are no reviews. */
+  rating?: string | null;
+  bestSeller?: boolean;
+  /** Rounded-down "N+ bought in past month" threshold from real confirmed orders, or null. */
+  boughtLastMonth?: number | null;
 }
-export type ProductInput = Omit<Product, 'id' | 'images' | 'inStock'>;
+export type ProductInput = Omit<Product, 'id' | 'images' | 'inStock' | 'rating' | 'bestSeller' | 'boughtLastMonth'>;
 export interface ProductPage { items: Product[]; nextCursor: string | null }
+
+export type ProductSort = 'FEATURED' | 'RELEVANCE' | 'PRICE_ASC' | 'PRICE_DESC' | 'RATING' | 'NEWEST' | 'BEST_SELLING';
+export interface ProductFilters {
+  minPrice: string | null;
+  maxPrice: string | null;
+  brands: string[];
+  minRating: number | null;
+  inStock: boolean;
+  /** Attribute name -> selected values (OR within a name, AND across names). */
+  attributes: Record<string, string[]>;
+}
+export const NO_FILTERS: ProductFilters = { minPrice: null, maxPrice: null, brands: [], minRating: null, inStock: false, attributes: {} };
+export interface FacetCount { value: string; count: number }
+export interface Facets {
+  total: number;
+  minPrice: string | null;
+  maxPrice: string | null;
+  brands: FacetCount[];
+  ratings: { minRating: number; count: number }[];
+  inStock: number | null;
+  attributes: { name: string; values: FacetCount[] }[];
+}
 
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
@@ -49,12 +77,27 @@ export class CatalogApi {
     return firstValueFrom(this.http.get<Category[]>(admin ? '/api/admin/categories' : '/api/categories'));
   }
 
-  products(admin: boolean, channel: Channel, search: string, categoryId: string | null, after?: string): Promise<ProductPage> {
-    const params: Record<string, string> = { search };
-    if (!admin) params['channel'] = channel;
+  products(admin: boolean, channel: Channel, search: string, categoryId: string | null, after?: string,
+           sort: ProductSort = 'FEATURED', filters: ProductFilters = NO_FILTERS): Promise<ProductPage> {
+    const params: Record<string, string | string[]> = { search };
+    if (!admin) {
+      params['channel'] = channel;
+      if (sort !== 'FEATURED') params['sort'] = sort;
+      Object.assign(params, filterParams(filters));
+    }
     if (categoryId) params['categoryId'] = categoryId;
     if (after) params['after'] = after;
     return firstValueFrom(this.http.get<ProductPage>(admin ? '/api/admin/products' : '/api/products', { params }));
+  }
+
+  facets(channel: Channel, search: string, categoryId: string | null): Promise<Facets> {
+    const params: Record<string, string> = { channel, search };
+    if (categoryId) params['categoryId'] = categoryId;
+    return firstValueFrom(this.http.get<Facets>('/api/products/facets', { params }));
+  }
+
+  suggestions(channel: Channel, q: string): Promise<string[]> {
+    return firstValueFrom(this.http.get<string[]>('/api/products/suggestions', { params: { channel, q } }));
   }
 
   product(id: string): Promise<Product> {
@@ -102,4 +145,23 @@ export class CatalogApi {
       `/api/admin/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`,
       { headers, responseType: 'text' }));
   }
+}
+
+/** Query parameters for the storefront product filters (empty values are omitted). */
+export function filterParams(filters: ProductFilters): Record<string, string | string[]> {
+  const params: Record<string, string | string[]> = {};
+  if (filters.minPrice) params['minPrice'] = filters.minPrice;
+  if (filters.maxPrice) params['maxPrice'] = filters.maxPrice;
+  if (filters.brands.length) params['brand'] = filters.brands;
+  if (filters.minRating) params['minRating'] = String(filters.minRating);
+  if (filters.inStock) params['inStock'] = 'true';
+  const attrs = Object.entries(filters.attributes).flatMap(([name, values]) => values.map(value => name + ':' + value));
+  if (attrs.length) params['attr'] = attrs;
+  return params;
+}
+
+/** Number of active filter selections (for badges such as "Filters (3)"). */
+export function activeFilterCount(filters: ProductFilters): number {
+  return (filters.minPrice || filters.maxPrice ? 1 : 0) + filters.brands.length + (filters.minRating ? 1 : 0)
+    + (filters.inStock ? 1 : 0) + Object.values(filters.attributes).reduce((sum, values) => sum + values.length, 0);
 }

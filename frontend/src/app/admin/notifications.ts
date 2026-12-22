@@ -5,9 +5,10 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Notification, NotificationStatus, NotificationsApi } from './notifications-api';
 import { errorMessage } from './staff-api';
+import { SelectOption, UiSelect } from '../shared/ui-select';
 
 @Component({
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, UiSelect],
   template: `
     <p class="eyebrow">WhatsApp</p>
     <h1>Notification queue</h1>
@@ -15,16 +16,8 @@ import { errorMessage } from './staff-api';
     <p>Cancelling a notification does not cancel the order or confirm that a message was received.</p>
     <div class="toolbar">
     <label for="notification-status">Status</label>
-    <select id="notification-status" [(ngModel)]="status" [disabled]="loading()" (ngModelChange)="load()">
-      <option value="">All statuses</option>
-      <option value="PENDING">Pending</option>
-      <option value="IN_PROGRESS">In progress</option>
-      <option value="RETRY">Retry</option>
-      <option value="DELIVERED">Delivered</option>
-      <option value="DEAD_LETTER">Dead letter</option>
-      <option value="UNCERTAIN">Uncertain</option>
-      <option value="CANCELLED">Cancelled</option>
-    </select>
+    <app-select inputId="notification-status" [(ngModel)]="status" [disabled]="loading()" (ngModelChange)="load()"
+                [options]="statusOptions" />
     <button type="button" class="btn btn--ghost" [disabled]="loading()" (click)="load()">Refresh</button>
     </div>
     @if (error()) { <p class="alert alert--danger" role="alert">{{ error() }}</p> }
@@ -67,6 +60,11 @@ import { errorMessage } from './staff-api';
 export class Notifications implements OnInit {
   private readonly api = inject(NotificationsApi);
   private readonly router = inject(Router);
+  readonly statusOptions: SelectOption[] = [
+    { value: '', label: 'All statuses' }, { value: 'PENDING', label: 'Pending' }, { value: 'IN_PROGRESS', label: 'In progress' },
+    { value: 'RETRY', label: 'Retry' }, { value: 'DELIVERED', label: 'Delivered' }, { value: 'DEAD_LETTER', label: 'Dead letter' },
+    { value: 'UNCERTAIN', label: 'Uncertain' }, { value: 'CANCELLED', label: 'Cancelled' },
+  ];
   readonly items = signal<Notification[]>([]);
   readonly cursor = signal<string | null>(null);
   readonly error = signal('');

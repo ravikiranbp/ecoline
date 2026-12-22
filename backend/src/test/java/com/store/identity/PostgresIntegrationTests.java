@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "EUROLINE_PG_TEST", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "server.servlet.session.cookie.secure=false")
+        properties = {"server.servlet.session.cookie.secure=false", "store.catalog.popularity-initial-delay=PT1H"})
 class PostgresIntegrationTests {
     @Autowired StaffService staff;
     @Autowired JdbcTemplate jdbc;
@@ -264,6 +264,7 @@ class PostgresIntegrationTests {
         assertEquals(200, post(guest, cartPath, "{\"quantity\":1}").statusCode());
         verifyCustomerAccounts(adminClient, client, productJson);
         verifyLastItemContentionAndNotifications(adminClient, client, productJson);
+        verifyDiscovery(adminClient, productJson);
         var hideRoot = put(adminClient, "/api/admin/categories/" + rootId,
                 "{\"slug\":\"laptops\",\"name\":\"Laptops\",\"sortOrder\":1,\"active\":false}");
         assertEquals(200, hideRoot.statusCode(), hideRoot.body());
@@ -942,10 +943,72 @@ class PostgresIntegrationTests {
         assertEquals(1, published.get("summary").get("count").asInt());
         assertEquals("4.0", published.get("summary").get("average").asText());
         assertEquals("Customer", published.get("items").get(0).get("authorName").asText());
+        assertEquals(0, new java.math.BigDecimal("4.0").compareTo(jdbc.queryForObject(
+                "select rating_average from product_metrics where product_id = ?", java.math.BigDecimal.class,
+                UUID.fromString(productId))), "approving a review publishes the rating to the catalog");
         assertEquals(1L, jdbc.queryForObject("""
                 select count(*) from audit_logs where action = 'REVIEW_MODERATED' and entity_id = ?
                 """, Long.class, UUID.fromString(reviewId)));
         assertEquals(200, get(nonBuyer, "/api/products/" + productId + "/also-bought").statusCode());
+    }
+
+    /** Typo-tolerant search, filters, facets, sorting, cursor paging, suggestions, ratings and popularity badges. */
+    private void verifyDiscovery(HttpClient adminClient, String productJson) throws Exception {
+        var mapper = JsonMapper.builder().build();
+        var categoryId = mapper.readTree(productJson).get("categoryId").asText();
+        var anonymous = HttpClient.newHttpClient();
+        String wirelessId = null;
+        String wiredId = null;
+        for (var spec : new String[][] {
+                {"HP-WL", "Wireless Noise Cancelling Headphones", "Acme", "Connection: Bluetooth\\nBattery: 30 h", "50.000"},
+                {"HP-WD", "Wired Studio Headphones", "Zenith", "Connection: Cable\\nBattery: None", "20.000"}}) {
+            var json = "{\"categoryId\":\"" + categoryId + "\",\"sku\":\"" + spec[0] + "\",\"name\":\"" + spec[1]
+                    + "\",\"brand\":\"" + spec[2] + "\",\"description\":\"\",\"specifications\":\"" + spec[3]
+                    + "\",\"active\":true,\"storefrontChannel\":\"BOTH\",\"prices\":["
+                    + "{\"channel\":\"RETAIL\",\"minQuantity\":1,\"unitPrice\":\"" + spec[4] + "\"},"
+                    + "{\"channel\":\"CORPORATE\",\"minQuantity\":1,\"unitPrice\":\"" + spec[4] + "\"}]}";
+            var created = post(adminClient, "/api/admin/products", json);
+            assertEquals(201, created.statusCode(), created.body());
+            var id = mapper.readTree(created.body()).get("id").asText();
+            if (spec[0].equals("HP-WL")) wirelessId = id; else wiredId = id;
+        }
+        var typo = mapper.readTree(get(anonymous, "/api/products?search=headphnes").body()).get("items");
+        assertEquals(2, typo.size(), "misspelled search should still find both headphones");
+        var cheapestFirst = mapper.readTree(get(anonymous, "/api/products?search=headphones&sort=PRICE_ASC").body());
+        assertEquals(wiredId, cheapestFirst.get("items").get(0).get("id").asText());
+        assertEquals(1, mapper.readTree(get(anonymous, "/api/products?search=headphones&brand=Acme").body())
+                .get("items").size());
+        var cable = mapper.readTree(get(anonymous, "/api/products?search=headphones&attr=Connection:Cable").body());
+        assertEquals(wiredId, cable.get("items").get(0).get("id").asText());
+        assertEquals(1, cable.get("items").size());
+        assertEquals(wirelessId, mapper.readTree(get(anonymous, "/api/products?search=headphones&minPrice=30").body())
+                .get("items").get(0).get("id").asText());
+        var paged = mapper.readTree(get(anonymous, "/api/products?search=headphones&limit=1").body());
+        assertEquals("1", paged.get("nextCursor").asText());
+        assertEquals(1, mapper.readTree(get(anonymous, "/api/products?search=headphones&limit=1&after=1").body())
+                .get("items").size());
+        assertEquals(400, get(anonymous, "/api/products?after=not-a-cursor").statusCode());
+
+        var facets = mapper.readTree(get(anonymous, "/api/products/facets?search=headphones").body());
+        assertEquals(2, facets.get("total").asInt());
+        assertEquals("20.000", facets.get("minPrice").asText());
+        assertEquals(2, facets.get("brands").size());
+        assertTrue(facets.get("attributes").toString().contains("Connection"));
+        assertTrue(get(anonymous, "/api/products/suggestions?q=headph").body().contains("Headphones"));
+
+        var metrics = context.getBean(com.store.catalog.ProductMetrics.class);
+        metrics.recordRating(UUID.fromString(wirelessId), new java.math.BigDecimal("4.25"), 4);
+        var rated = mapper.readTree(get(anonymous, "/api/products?search=headphones&minRating=4").body()).get("items");
+        assertEquals(1, rated.size());
+        assertEquals(wirelessId, rated.get(0).get("id").asText());
+        assertEquals("4.3", rated.get(0).get("rating").asText());
+
+        metrics.replacePopularity(java.util.Map.of(UUID.fromString(wiredId), 12));
+        var popular = mapper.readTree(get(anonymous, "/api/products?search=headphones&sort=BEST_SELLING").body())
+                .get("items").get(0);
+        assertEquals(wiredId, popular.get("id").asText());
+        assertTrue(popular.get("bestSeller").asBoolean());
+        assertEquals(10, popular.get("boughtLastMonth").asInt());
     }
 
     private HttpResponse<String> customerLogin(HttpClient client, String identifier, String password) throws Exception {

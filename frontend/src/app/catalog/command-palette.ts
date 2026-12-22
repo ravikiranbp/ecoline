@@ -5,6 +5,7 @@ import { CatalogApi, Category, Channel, Product } from './catalog-api';
 import { CategoryIcon } from './category-icon';
 
 type Result =
+  | { kind: 'term'; id: string; term: string; typed: boolean }
   | { kind: 'category'; id: string; category: Category }
   | { kind: 'product'; id: string; product: Product };
 
@@ -35,7 +36,15 @@ type Result =
           @for (result of results(); track result.kind + result.id; let i = $index) {
             <li role="option" [id]="'palette-option-' + i" [attr.aria-selected]="i === active()"
                 [class.active]="i === active()" (mouseenter)="active.set(i)" (click)="choose(result)">
-              @if (result.kind === 'category') {
+              @if (result.kind === 'term') {
+                <svg class="term-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>
+                </svg>
+                <span class="label">
+                  @if (result.typed) { <span>Search for “{{ result.term }}”</span> }
+                  @else { <span data-mt>{{ result.term }}</span> }
+                </span>
+              } @else if (result.kind === 'category') {
                 <app-category-icon [slug]="result.category.slug" />
                 <span class="label" data-mt>{{ result.category.name }}</span>
                 <span class="chip">Category</span>
@@ -70,6 +79,9 @@ export class CommandPalette {
   readonly admin = input(false);
   readonly pickProduct = output<Product>();
   readonly pickCategory = output<string>();
+  /** A search term chosen from suggestions (or the typed text): the catalog runs a full, filterable search. */
+  readonly pickSearch = output<string>();
+  readonly terms = signal<string[]>([]);
 
   readonly open = signal(false);
   readonly text = signal('');
@@ -87,7 +99,14 @@ export class CommandPalette {
     const categories = this.categories().filter(category => category.name.toLowerCase().includes(term)).slice(0, 4)
       .map(category => ({ kind: 'category' as const, id: category.id, category }));
     const products = this.products().slice(0, 8).map(product => ({ kind: 'product' as const, id: product.id, product }));
-    return [...categories, ...products];
+    if (this.admin()) return [...categories, ...products];
+    const typed = this.text().trim();
+    const categoryNames = new Set(categories.map(item => item.category.name.toLowerCase()));
+    const productNames = new Set(products.map(item => item.product.name.toLowerCase()));
+    const terms = this.terms().filter(item => item.toLowerCase() !== term && !categoryNames.has(item.toLowerCase())
+        && !productNames.has(item.toLowerCase())).slice(0, 4)
+      .map(item => ({ kind: 'term' as const, id: 'term:' + item, term: item, typed: false }));
+    return [{ kind: 'term' as const, id: 'typed', term: typed, typed: true }, ...terms, ...categories, ...products];
   });
 
   constructor() {
@@ -120,6 +139,7 @@ export class CommandPalette {
     this.open.set(false);
     this.text.set('');
     this.products.set([]);
+    this.terms.set([]);
     this.active.set(0);
     this.returnFocus?.focus?.();
   }
@@ -130,6 +150,7 @@ export class CommandPalette {
     clearTimeout(this.timer);
     if (!value.trim()) {
       this.products.set([]);
+      this.terms.set([]);
       this.loading.set(false);
       return;
     }
@@ -154,7 +175,8 @@ export class CommandPalette {
   }
 
   choose(result: Result): void {
-    if (result.kind === 'category') this.pickCategory.emit(result.id);
+    if (result.kind === 'term') this.pickSearch.emit(result.term);
+    else if (result.kind === 'category') this.pickCategory.emit(result.id);
     else this.pickProduct.emit(result.product);
     this.returnFocus = null;
     this.close();
@@ -168,10 +190,14 @@ export class CommandPalette {
     const requestId = ++this.requestId;
     this.loading.set(true);
     try {
-      const page = await this.api.products(this.admin(), this.channel(), term, null);
-      if (requestId === this.requestId) this.products.set(page.items);
+      const [page, terms] = await Promise.all([this.api.products(this.admin(), this.channel(), term, null),
+        this.admin() ? Promise.resolve([]) : this.api.suggestions(this.channel(), term).catch(() => [])]);
+      if (requestId === this.requestId) {
+        this.products.set(page.items);
+        this.terms.set(terms);
+      }
     } catch {
-      if (requestId === this.requestId) this.products.set([]);
+      if (requestId === this.requestId) { this.products.set([]); this.terms.set([]); }
     } finally {
       if (requestId === this.requestId) this.loading.set(false);
     }

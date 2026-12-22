@@ -20,19 +20,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class ProductService {
-    private record Row(UUID id, UUID categoryId, String sku, String name, String description,
-                       String specifications, boolean active, ProductController.Visibility channel, long version) {}
-    private static final RowMapper<Row> ROW = (rs, row) -> new Row(
+    record Row(UUID id, UUID categoryId, String sku, String name, String brand, String description,
+               String specifications, boolean active, ProductController.Visibility channel, long version) {}
+    static final RowMapper<Row> ROW = (rs, row) -> new Row(
             rs.getObject("id", UUID.class), rs.getObject("category_id", UUID.class),
-            rs.getString("sku"), rs.getString("name"), rs.getString("description"),
+            rs.getString("sku"), rs.getString("name"), rs.getString("brand"), rs.getString("description"),
             rs.getString("specifications"), rs.getBoolean("active"),
             ProductController.Visibility.valueOf(rs.getString("storefront_channel")), rs.getLong("version"));
     private final JdbcTemplate jdbc;
     private final InventoryService inventory;
+    private final DiscoveryProperties discovery;
 
-    ProductService(JdbcTemplate jdbc, InventoryService inventory) {
+    ProductService(JdbcTemplate jdbc, InventoryService inventory, DiscoveryProperties discovery) {
         this.jdbc = jdbc;
         this.inventory = inventory;
+        this.discovery = discovery;
     }
 
     @Transactional(readOnly = true)
@@ -63,7 +65,7 @@ class ProductService {
         var more = rows.size() > limit;
         var page = more ? rows.subList(0, limit) : rows;
         return new ProductController.ProductPage(views(page, admin ? null : channel),
-                more ? page.getLast().id() : null);
+                more ? page.getLast().id().toString() : null);
     }
 
     @Transactional(readOnly = true)
@@ -98,11 +100,12 @@ class ProductService {
         var id = UUID.randomUUID();
         jdbc.update("""
                 insert into products
-                  (id, category_id, sku, name, description, specifications, active, storefront_channel)
-                values (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, request.categoryId(), request.sku().trim(), request.name().trim(),
+                  (id, category_id, sku, name, brand, description, specifications, active, storefront_channel)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, request.categoryId(), request.sku().trim(), request.name().trim(), brand(request),
                 request.description(), request.specifications(), request.active(), request.storefrontChannel().name());
         savePrices(id, request.prices());
+        saveAttributes(id, request.specifications());
         return find(id);
     }
 
@@ -114,16 +117,43 @@ class ProductService {
         validatePrices(request);
         validateCategory(request.categoryId());
         var changed = jdbc.update("""
-                update products set category_id = ?, sku = ?, name = ?, description = ?,
+                update products set category_id = ?, sku = ?, name = ?, brand = ?, description = ?,
                     specifications = ?, active = ?, storefront_channel = ?, version = version + 1,
                     updated_at = now() where id = ? and version = ?
-                """, request.categoryId(), request.sku().trim(), request.name().trim(),
+                """, request.categoryId(), request.sku().trim(), request.name().trim(), brand(request),
                 request.description(), request.specifications(), request.active(),
                 request.storefrontChannel().name(), id, request.version());
         if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Product changed or no longer exists");
         jdbc.update("delete from product_prices where product_id = ?", id);
         savePrices(id, request.prices());
+        saveAttributes(id, request.specifications());
         return find(id);
+    }
+
+    private static String brand(ProductController.ProductRequest request) {
+        return request.brand() == null || request.brand().isBlank() ? null : request.brand().trim();
+    }
+
+    /** Filterable attributes from "Key: value" specification lines (first occurrence of a key wins). */
+    static java.util.Map<String, String> attributes(String specifications) {
+        var attributes = new java.util.LinkedHashMap<String, String>();
+        for (var line : specifications.split("\\r?\\n")) {
+            var separator = line.indexOf(':');
+            if (separator <= 0) continue;
+            var name = line.substring(0, separator).trim();
+            var value = line.substring(separator + 1).trim();
+            if (!name.isEmpty() && name.length() <= 60 && !value.isEmpty() && value.length() <= 120) {
+                attributes.putIfAbsent(name, value);
+            }
+        }
+        return attributes;
+    }
+
+    private void saveAttributes(UUID id, String specifications) {
+        jdbc.update("delete from product_attributes where product_id = ?", id);
+        var rows = attributes(specifications).entrySet().stream()
+                .map(entry -> new Object[] { id, entry.getKey(), entry.getValue() }).toList();
+        if (!rows.isEmpty()) jdbc.batchUpdate("insert into product_attributes (product_id, name, value) values (?, ?, ?)", rows);
     }
 
     private void validatePrices(ProductController.ProductRequest request) {
@@ -163,7 +193,7 @@ class ProductService {
         return views(List.of(row), channel).getFirst();
     }
 
-    private List<ProductController.ProductView> views(List<Row> rows, ProductController.Channel channel) {
+    List<ProductController.ProductView> views(List<Row> rows, ProductController.Channel channel) {
         if (rows.isEmpty()) return List.of();
         var params = new MapSqlParameterSource()
                 .addValue("ids", rows.stream().map(Row::id).toList())
@@ -195,9 +225,30 @@ class ProductService {
         });
         var stock = channel == ProductController.Channel.RETAIL
                 ? inventory.inStock(rows.stream().map(Row::id).toList()) : java.util.Map.<UUID, Boolean>of();
-        return rows.stream().map(row -> new ProductController.ProductView(row.id(), row.categoryId(), row.sku(),
-                row.name(), row.description(), row.specifications(), row.active(), row.channel(), row.version(),
+        var metrics = new HashMap<UUID, ProductController.Signals>();
+        named.query("select product_id, rating_average, sold_30d, best_seller from product_metrics where product_id in (:ids)",
+                params, rs -> {
+            var rating = rs.getBigDecimal("rating_average");
+            var sold = rs.getInt("sold_30d");
+            metrics.put(rs.getObject("product_id", UUID.class), new ProductController.Signals(
+                    rating == null ? null : rating.toPlainString(), rs.getBoolean("best_seller"), boughtBadge(sold)));
+        });
+        return rows.stream().map(row -> {
+            var signals = metrics.getOrDefault(row.id(), ProductController.Signals.NONE);
+            return new ProductController.ProductView(row.id(), row.categoryId(), row.sku(),
+                row.name(), row.brand(), row.description(), row.specifications(), row.active(), row.channel(), row.version(),
                 prices.getOrDefault(row.id(), List.of()), images.getOrDefault(row.id(), List.of()),
-                channel == ProductController.Channel.RETAIL ? stock.getOrDefault(row.id(), false) : null)).toList();
+                channel == ProductController.Channel.RETAIL ? stock.getOrDefault(row.id(), false) : null,
+                signals.rating(), signals.bestSeller(), signals.boughtLastMonth());
+        }).toList();
+    }
+
+    /** Rounded-down "N+ bought in past month" threshold (10, 50, 100, 500, 1000...), or null below the minimum. */
+    Integer boughtBadge(int sold) {
+        if (sold < discovery.popularMinOrders()) return null;
+        int[] steps = { 10, 50, 100, 500, 1000, 5000, 10000 };
+        int badge = discovery.popularMinOrders();
+        for (var step : steps) if (sold >= step && step >= badge) badge = step;
+        return badge;
     }
 }

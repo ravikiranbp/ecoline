@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Order, OrdersApi } from './orders-api';
 import { Orders } from './orders';
+import { ConfirmService } from '../shared/confirm-dialog';
 
 describe('Order management', () => {
   it('lets authorized staff confirm a paid order after cancellation', async () => {
@@ -18,8 +19,10 @@ describe('Order management', () => {
       list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
       transition: vi.fn().mockResolvedValue({ ...order, status: 'ORDER_CONFIRMED', cancellationReason: null }),
     };
+    const confirm = { ask: vi.fn().mockResolvedValue(true) };
     TestBed.configureTestingModule({
-      imports: [Orders], providers: [provideRouter([]), { provide: OrdersApi, useValue: api }],
+      imports: [Orders], providers: [provideRouter([]), { provide: OrdersApi, useValue: api },
+        { provide: ConfirmService, useValue: confirm }],
     });
     const fixture = TestBed.createComponent(Orders);
     fixture.detectChanges();
@@ -29,9 +32,8 @@ describe('Order management', () => {
     const button = [...fixture.nativeElement.querySelectorAll('button')]
       .find((item: HTMLButtonElement) => item.textContent?.includes('Confirm payment after cancellation'));
     expect(button).toBeDefined();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     button.click();
     await vi.waitFor(() => expect(api.transition).toHaveBeenCalledWith('order-1', 'confirm-after-cancellation'));
-    confirm.mockRestore();
+    expect(confirm.ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Confirm payment after cancellation?' }));
   });
 });

@@ -5,10 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { QueueItem, ReviewStatus, ReviewsApi } from '../catalog/reviews-api';
 import { errorMessage } from './staff-api';
+import { ConfirmService } from '../shared/confirm-dialog';
+import { SelectOption, UiSelect } from '../shared/ui-select';
 
 @Component({
   selector: 'app-review-moderation',
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, UiSelect],
   template: `
     <header class="head">
       <p class="eyebrow">Storefront</p>
@@ -17,11 +19,8 @@ import { errorMessage } from './staff-api';
     </header>
     <div class="toolbar">
       <label for="review-status">Status</label>
-      <select id="review-status" [(ngModel)]="status" (ngModelChange)="load()" [disabled]="loading()">
-        <option value="PENDING">Waiting for approval</option>
-        <option value="APPROVED">Approved</option>
-        <option value="REJECTED">Rejected</option>
-      </select>
+      <app-select inputId="review-status" [(ngModel)]="status" (ngModelChange)="load()" [disabled]="loading()"
+                  [options]="statusOptions" />
       <button type="button" class="btn btn--ghost" [disabled]="loading()" (click)="load()">Refresh</button>
     </div>
     @if (error()) { <p class="alert alert--danger" role="alert">{{ error() }}</p> }
@@ -79,6 +78,11 @@ import { errorMessage } from './staff-api';
 export class ReviewModeration implements OnInit {
   private readonly api = inject(ReviewsApi);
   private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmService);
+  readonly statusOptions: SelectOption[] = [
+    { value: 'PENDING', label: 'Waiting for approval' }, { value: 'APPROVED', label: 'Approved' },
+    { value: 'REJECTED', label: 'Rejected' },
+  ];
   readonly items = signal<QueueItem[]>([]);
   readonly cursor = signal<string | null>(null);
   readonly loading = signal(false);
@@ -104,7 +108,9 @@ export class ReviewModeration implements OnInit {
   }
 
   async moderate(item: QueueItem, decision: 'approve' | 'reject'): Promise<void> {
-    if (decision === 'reject' && !window.confirm('Reject this review? It will not be published.')) return;
+    if (decision === 'reject' && !(await this.confirm.ask({ title: 'Reject this review?',
+      message: 'It will not be published. The customer cannot submit another review for this product.',
+      confirmLabel: 'Reject review', tone: 'danger' }))) return;
     this.busy.set(item.id);
     this.error.set('');
     this.notice.set('');

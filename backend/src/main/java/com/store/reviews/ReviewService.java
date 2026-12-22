@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.store.audit.AuditWriter;
 import com.store.catalog.ProductLookup;
+import com.store.catalog.ProductMetrics;
 import com.store.customer.CustomerIdentity;
 import com.store.identity.StaffIdentity;
 import com.store.ordering.PurchaseHistory;
@@ -50,15 +51,17 @@ class ReviewService {
     private final ProductLookup products;
     private final StaffIdentity staff;
     private final AuditWriter audit;
+    private final ProductMetrics metrics;
 
     ReviewService(JdbcTemplate jdbc, PurchaseHistory purchases, CustomerIdentity customers, ProductLookup products,
-                  StaffIdentity staff, AuditWriter audit) {
+                  StaffIdentity staff, AuditWriter audit, ProductMetrics metrics) {
         this.jdbc = jdbc;
         this.purchases = purchases;
         this.customers = customers;
         this.products = products;
         this.staff = staff;
         this.audit = audit;
+        this.metrics = metrics;
     }
 
     @Transactional(readOnly = true)
@@ -158,6 +161,22 @@ class ReviewService {
                     : new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found");
         }
         audit.reviewModerated(actor.id(), actor.role(), reviewId, product.getFirst(), decision.name());
+        if (decision == Status.APPROVED) publishRating(product.getFirst());
         log.info("event=review_moderated review_id={} decision={} actor_id={}", reviewId, decision, actor.id());
+    }
+
+    /** Pushes the approved-review average to the catalog (used for listing ratings, filters and sorting). */
+    private void publishRating(UUID productId) {
+        jdbc.query("""
+                select round(avg(rating)::numeric, 1), count(*) from product_reviews where product_id = ? and status = 'APPROVED'
+                """, rs -> { metrics.recordRating(productId, rs.getBigDecimal(1), rs.getLong(2)); }, productId);
+    }
+
+    /** Re-syncs catalog ratings for every reviewed product on startup (e.g. after restoring a backup). */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    @Transactional
+    public void syncRatings() {
+        jdbc.queryForList("select distinct product_id from product_reviews where status = 'APPROVED'", UUID.class)
+                .forEach(this::publishRating);
     }
 }

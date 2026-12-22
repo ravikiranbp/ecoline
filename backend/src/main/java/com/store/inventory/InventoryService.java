@@ -67,6 +67,12 @@ public class InventoryService {
         return result;
     }
 
+    /** IDs of all products with unreserved stock (for the storefront "in stock only" filter). */
+    public java.util.Set<UUID> inStockProducts() {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "select product_id from inventory where on_hand_qty > reserved_qty", UUID.class));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void applyOrder(UUID orderId, List<OrderQuantity> quantities, OrderAction action, StaffIdentity.Actor actor) {
         if ((action == OrderAction.RESERVE && actor != null)

@@ -1,6 +1,7 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { CartApi } from '../cart/cart-api';
 import { CorporateApi } from '../corporate/corporate-api';
 import { Catalog } from './catalog';
@@ -129,5 +130,31 @@ describe('Catalog', () => {
       challengeId: 'challenge-id', challengeAnswer: 'ABC23',
     }));
     expect(component.inquiryChallenge()).toBeNull();
+  });
+
+  it('sends filters and sort to the API, mirrors them in the URL and restores them from it', async () => {
+    const api = {
+      categories: vi.fn().mockResolvedValue([]),
+      products: vi.fn().mockResolvedValue({ items: [product], nextCursor: null }),
+      facets: vi.fn().mockResolvedValue({ total: 1, minPrice: '1.000', maxPrice: '2.000', brands: [], ratings: [],
+        inStock: 1, attributes: [] }),
+    };
+    TestBed.configureTestingModule({
+      imports: [Catalog],
+      providers: [provideHttpClient(), provideRouter([{ path: '', component: Catalog }]), { provide: CatalogApi, useValue: api }],
+    });
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/?q=laptop&sort=PRICE_ASC&brand=Acme&attr=Connection:USB-C&rating=4', Catalog);
+    await vi.waitFor(() => expect(api.products).toHaveBeenCalled());
+    const filters = { minPrice: null, maxPrice: null, brands: ['Acme'], minRating: 4, inStock: false,
+      attributes: { Connection: ['USB-C'] } };
+    expect(api.products).toHaveBeenCalledWith(false, 'RETAIL', 'laptop', null, undefined, 'PRICE_ASC', filters);
+    expect(component.chips().map(chip => chip.label)).toEqual(['4★ & up', 'Acme', 'Connection: USB-C']);
+
+    component.removeChip(component.chips()[1].remove);
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).not.toContain('brand='));
+    expect(TestBed.inject(Router).url).toContain('attr=Connection:USB-C');
+    expect(api.products).toHaveBeenLastCalledWith(false, 'RETAIL', 'laptop', null, undefined, 'PRICE_ASC',
+      { ...filters, brands: [] });
   });
 });

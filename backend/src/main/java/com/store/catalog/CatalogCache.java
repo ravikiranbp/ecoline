@@ -16,10 +16,12 @@ import org.springframework.stereotype.Component;
 
 @Configuration
 @EnableCaching
+@org.springframework.boot.context.properties.EnableConfigurationProperties(DiscoveryProperties.class)
 class CatalogCacheConfiguration {
     @Bean
     CacheManager cacheManager() {
-        var manager = new CaffeineCacheManager("catalog-categories", "catalog-products", "catalog-product");
+        var manager = new CaffeineCacheManager("catalog-categories", "catalog-products", "catalog-product",
+                "catalog-facets", "catalog-suggestions");
         manager.setCaffeine(Caffeine.newBuilder().maximumSize(1000).expireAfterWrite(Duration.ofMinutes(5)));
         manager.setAllowNullValues(false);
         return manager;
@@ -40,9 +42,16 @@ class CatalogCache {
         return queries.categories(revision());
     }
 
-    ProductController.ProductPage products(ProductController.Channel channel, UUID categoryId,
-                                           String search, UUID after, int limit) {
-        return queries.products(revision(), channel, categoryId, search, after, limit);
+    ProductController.ProductPage products(ProductSearch.Query query) {
+        return queries.products(revision(), query);
+    }
+
+    ProductSearch.Facets facets(ProductController.Channel channel, UUID categoryId, String search) {
+        return queries.facets(revision(), channel, categoryId, search);
+    }
+
+    List<String> suggestions(ProductController.Channel channel, String q) {
+        return queries.suggestions(revision(), channel, q.toLowerCase(java.util.Locale.ROOT));
     }
 
     ProductController.ProductView product(UUID id, ProductController.Channel channel) {
@@ -58,10 +67,12 @@ class CatalogCache {
 class CachedCatalogQueries {
     private final CategoryService categories;
     private final ProductService products;
+    private final ProductSearch search;
 
-    CachedCatalogQueries(CategoryService categories, ProductService products) {
+    CachedCatalogQueries(CategoryService categories, ProductService products, ProductSearch search) {
         this.categories = categories;
         this.products = products;
+        this.search = search;
     }
 
     @Cacheable(cacheNames = "catalog-categories", sync = true)
@@ -70,9 +81,18 @@ class CachedCatalogQueries {
     }
 
     @Cacheable(cacheNames = "catalog-products", sync = true)
-    public ProductController.ProductPage products(long revision, ProductController.Channel channel,
-                                                   UUID categoryId, String search, UUID after, int limit) {
-        return products.list(channel, categoryId, search, after, limit, false);
+    public ProductController.ProductPage products(long revision, ProductSearch.Query query) {
+        return search.search(query);
+    }
+
+    @Cacheable(cacheNames = "catalog-facets", sync = true)
+    public ProductSearch.Facets facets(long revision, ProductController.Channel channel, UUID categoryId, String text) {
+        return search.facets(channel, categoryId, text);
+    }
+
+    @Cacheable(cacheNames = "catalog-suggestions", sync = true)
+    public List<String> suggestions(long revision, ProductController.Channel channel, String q) {
+        return search.suggestions(channel, q);
     }
 
     @Cacheable(cacheNames = "catalog-product", sync = true)

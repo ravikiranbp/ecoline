@@ -21,6 +21,13 @@ spring:
 store:
   sample-data:
     enabled: ${SAMPLE_DATA_ENABLED:false}
+  catalog:
+    discovery:
+      # Popularity badges use real confirmed orders from the last 30 days.
+      best-seller-min-orders: ${BEST_SELLER_MIN_ORDERS:3}
+      best-seller-per-category: ${BEST_SELLER_PER_CATEGORY:3}
+      popular-min-orders: ${POPULAR_MIN_ORDERS:10}
+    popularity-refresh: ${POPULARITY_REFRESH:PT15M}
   orders:
     associate-can-confirm-payment: ${ASSOCIATE_CAN_CONFIRM_PAYMENT:false}
     awaiting-link-reservation: ${AWAITING_LINK_RESERVATION:30m}

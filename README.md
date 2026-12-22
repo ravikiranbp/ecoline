@@ -168,6 +168,37 @@ It checks touch versus mouse input and the physical screen size, not the user-ag
 - **Desktop site switch:** phones and tablets can switch to the desktop layout from the menu or the footer, and back with "Switch to mobile site". The choice is stored in `localStorage` (`euroline.view`).
 
 Device-specific styles live in `*.device.scss` files next to each component and in `src/styles/_device.scss`. They apply only under `[data-device='phone' | 'tablet']`.
+## Search, filters, sorting and popularity
+
+Storefront search and listing use `GET /api/products` with these parameters:
+- Search and category: `search`, `categoryId`
+- Sorting: `sort` = `FEATURED` | `RELEVANCE` | `PRICE_ASC` | `PRICE_DESC` | `RATING` | `NEWEST` | `BEST_SELLING`
+- Filters: `minPrice` and `maxPrice` (KWD, retail only), `brand` (repeatable), `minRating` (1–5), `inStock`, and `attr=Name:Value` (repeatable)
+- Paging: `after` is an opaque cursor (the next offset, up to 5,000)
+
+Other endpoints:
+- `GET /api/products/facets` returns filter options with counts for the current channel, category and search.
+- `GET /api/products/suggestions?q=` returns search suggestions from category, brand and product names.
+
+The storefront keeps search, filters and sort in the URL, so Back from a product page restores them.
+
+**Typo tolerance:**
+- Migration `V30` enables the PostgreSQL `pg_trgm` extension. It is a trusted extension, so the **database owner** can create it. On a server, run migrations as the database owner, for example `euroline_admin` on the PostgreSQL laptop.
+- Words of four or more letters match by whole-word trigram similarity (threshold 0.4). "labtop" finds laptops and "moniter" finds monitors, while "cable" does not match "portable".
+- Every word in a query must match the name, SKU or brand, either exactly or closely.
+
+**Brands and features:**
+- Products have an optional `brand`, set in the admin product form.
+- Feature filters come from "Key: value" specification lines, stored in `product_attributes` and kept in sync on every product save.
+- A feature is offered as a filter when it has 2–12 values and those values are few (up to 4) or shared by several products.
+
+**Ratings and popularity:**
+- These use only real data, stored in the catalog-owned `product_metrics` table.
+- The reviews module publishes the approved-review average after each moderation and on startup.
+- The ordering module publishes distinct confirmed orders from the last 30 days, every `POPULARITY_REFRESH` (default 15 minutes).
+- Product cards show the average rating only, without the review count.
+- "Best seller" marks the top `BEST_SELLER_PER_CATEGORY` products per category (default 3) that have at least `BEST_SELLER_MIN_ORDERS` orders (default 3).
+- "N+ bought in past month" appears from `POPULAR_MIN_ORDERS` (default 10) and is rounded down to 10, 50, 100, 500…
 ## Product pages, reviews and recommendations
 
 Each storefront product has its own page at `/products/{id}` (add `?channel=corporate` for the corporate view). The page shows an image gallery, the price and stock, add-to-cart (or a quote request for corporate), the overview, a specification table, ratings and reviews, "Customers also bought" and "Similar products". Admin catalog pages keep the in-place edit dialog.
