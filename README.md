@@ -1,6 +1,6 @@
 # EuroLine
 
-Phase 1 includes staff account management. Phase 2 includes category navigation, channel-specific catalog and ADMIN product/category management; real S3 verification and production-like load testing remain on hold. Phase 3 adds inventory adjustments, a retail cart and corporate inquiries. Phase 4 adds retail payment-link requests and manual order handling; WhatsApp delivery is not implemented yet. No third-party product data or images are included.
+Phase 1 includes staff account management. Phase 2 includes category navigation, channel-specific catalog and ADMIN product/category management; real S3 verification and production-like load testing remain on hold. Phase 3 adds inventory adjustments, a retail cart and corporate inquiries. Phase 4 adds retail payment-link requests and manual order handling; WhatsApp delivery (Phase 5) is built but switched off until the client's WhatsApp Business account is ready. See **Project status and roadmap** below for what is done and what is left. No third-party product data or images are included.
 
 ## Client confirmations and work on hold
 
@@ -23,6 +23,65 @@ Phase 1 includes staff account management. Phase 2 includes category navigation,
   - While Manager.io is the stock master, stock for **products linked to Manager.io** can only be changed in Manager.io. The website blocks local adjustments for them, because the sync would otherwise revert them.
   - Unlinked products and stores without stock-master mode keep using website adjustments.
   - Prices and discounts are maintained on the website.
+
+## Project status and roadmap
+
+### Phase completion
+
+| Phase | Status | What is left |
+|---|---|---|
+| **1. Staff accounts and security** | ✅ Built | Deployment decisions: hosting, HTTPS, reverse proxy, database roles, backups and monitoring. |
+| **2. Catalog** (categories, products, images, caching) | ✅ Built | Verification with a real S3 image bucket and production-like load testing (no bucket or approval yet). |
+| **3. Inventory, retail cart, corporate inquiries** | ✅ Built | Guest cart cleanup (can be built now); corporate product-combination stock rules and inquiry retention (client decisions). |
+| **4. Checkout and manual order handling** (Pay via Link) | ✅ Built | Automatic payment verification, returns and refunds (blocked: payment gateway). |
+| **Customer accounts** | 🟡 Partly built | Sign-in, account carts and order history work. Sign-up, contact verification and password recovery wait for an SMS, WhatsApp or email code provider. |
+| **5. WhatsApp notifications** | 🟡 Built, switched off | Needs a WhatsApp Business Cloud API account, phone number ID, access token and two approved templates. |
+| **6. Manager.io sync and stock master** | 🟡 Built, switched off | Needs testing against a real Manager account and the three open decisions above (restock document, stock reductions, price source). |
+| **Additions after the phases** | ✅ Built | Arabic interface (RTL), phone and tablet layouts, product pages with verified reviews and recommendations, search/filters/sort/popularity, themed dropdowns and dialogs, discounts, product editor (images, pricing, stock), case-insensitive emails, shopper-friendly checkout (phone formats, Kuwait address, autofill), Arabic-aware search, staff inventory/orders tools and dashboard alerts, temporary demo-link guide. |
+
+### Backlog: can be built without client details
+
+These come from comparing EuroLine with large marketplaces (Amazon.in) and from the open items above. Each one can be built with the information we already have.
+
+**Quick wins**
+
+| # | Feature | What it does | How it would be built |
+|---|---|---|---|
+| 1 | **Buy Now** | Skips the cart and goes straight to checkout for one product. | Product-page button that creates a single-item checkout through the existing cart and idempotent checkout API. |
+| 2 | **Recently viewed and Share** | A "Recently viewed" row on product and home pages; a Share button. | Recently viewed stored on the device (no backend). Share uses the phone's native share sheet, with copy-link as the fallback. |
+| 3 | **Floating WhatsApp help button** | One tap to message the store from any page. | Uses the existing `STORE_WHATSAPP_NUMBER` setting (hidden while empty); opens a `wa.me` link with the product or order number filled in. |
+| 4 | **Guest cart cleanup** | Old abandoned guest carts are deleted instead of kept forever. | Scheduled job in the cart module removing guest carts unchanged for a set period (for example 30 days); carts never hold stock, so nothing is released. |
+| 5 | **Staff login rate limiting** | Slows password-guessing on the staff login. | Per-address and per-account attempt limits stored in PostgreSQL, like the existing checkout and inquiry limits, with `ProblemDetail` 429 responses. Still configure limits at the hosting edge too. |
+
+**Shopping features**
+
+| # | Feature | What it does | How it would be built |
+|---|---|---|---|
+| 6 | **Wishlist** | Customers save products for later. | Stored on the device for guests; a `wishlist_items` table for signed-in customers, merged on sign-in. Heart icon on cards and product pages. |
+| 7 | **Frequently bought together** | "Add all to cart" bundle on the product page. | Built from the existing "customers also bought" order data, adding all items to the cart in one call. |
+| 8 | **Review extras** | "Helpful" votes, report a review, filter reviews by star rating. | Vote and report tables in the reviews module (one vote per account or device); reported reviews return to the staff moderation queue. |
+| 9 | **Warranty, returns and "What's in the box"** | Clear icons and lists on the product page. | Structured product fields edited in the product editor and shown on the product page. |
+| 10 | **Save for later and cart recommendations** | Move cart items to a "saved" list; suggestions in the cart. | A saved-items flag in the cart module; recommendations reuse the also-bought endpoint. |
+| 11 | **Order tracking** | Confirmed → Shipped → Out for delivery → Delivered, visible to staff and customers. | New fulfilment statuses after "Confirmed", audited, with a timeline on the order and account pages. WhatsApp updates follow once Phase 5 is live. |
+| 12 | **Coupon codes** | Codes such as `EID10` at checkout. | A promotions table (amount or percent, start/end, usage limits, minimum order) validated at checkout alongside the existing discounts. |
+| 13 | **Home page merchandising** | Banners staff can edit; "Today's deals", "New arrivals" and "Best sellers" rows. | Staff-managed banners with images and links; rows built from discounts, product dates and the popularity data. |
+| 14 | **Search engines and link previews** | Products appear well in Google and in WhatsApp link previews. | Readable product web addresses, product data for search engines (price, availability, rating), page titles and descriptions, a sitemap; pre-rendered product pages later. |
+| 15 | **Product variants** | One product page with colour or storage options, each with its own price and stock. | A product-family model in the catalog with variant options; cart, checkout, inventory and Manager.io item mapping per variant. This is the largest item. |
+| 16 | **Policy pages** | Returns, warranty, privacy and terms pages linked from the footer. | Pages built now with placeholder text; the client provides the final wording (see below). |
+
+### Blocked until the client provides details
+
+| Item | What is needed |
+|---|---|
+| **Online payment** (KNET, cards) and **buy now, pay later** (Tabby, Tamara) | A payment-gateway merchant account (for example MyFatoorah or Tap) and test credentials. |
+| **Customer sign-up and password recovery** | A provider for one-time codes by SMS, WhatsApp or email. |
+| **Automatic WhatsApp messages and back-in-stock/price-drop alerts** | WhatsApp Business Cloud API account and approved message templates (Phase 5). |
+| **Manager.io going live** | API access to a test business, the retail customer and item keys, the client's Manager edition, and the three open decisions above. |
+| **Delivery fees, delivery areas and a free-delivery progress bar** | The client's delivery rules: areas served, fees, free-delivery threshold and cut-off times. |
+| **Image storage, hosting, backups and monitoring** | A chosen hosting and S3-compatible storage provider with access arranged outside chat. |
+| **Policy wording and data retention** | Returns, warranty, privacy and terms text; retention rules for orders, inquiries and accounts. |
+| **Corporate product-combination stock rules** | How bundled corporate requests should reserve stock. |
+| **Quick reviews** | The Kuwait area list used at checkout (`frontend/src/app/shared/kuwait-areas.ts`) and the Arabic search word list (`SearchText.java`). |
 
 Do not share API keys, passwords, phone numbers or other credentials in chat.
 
