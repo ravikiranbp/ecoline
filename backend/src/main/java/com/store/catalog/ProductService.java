@@ -203,14 +203,22 @@ class ProductService {
         var prices = new HashMap<UUID, List<ProductController.Price>>();
         if (channel != ProductController.Channel.CORPORATE) {
             named.query("""
-                    select product_id, channel, min_quantity, unit_price from product_prices
-                    where product_id in (:ids) and (cast(:channel as varchar) is null or channel = :channel)
-                    order by channel, min_quantity
+                    select pp.product_id, pp.channel, pp.min_quantity, pp.unit_price,
+                           case when :admin then null else b.unit_price end as discounted, b.label
+                    from product_prices pp
+                    left join lateral best_price_discount(pp.product_id, pp.channel, pp.unit_price) b on not :admin
+                    where pp.product_id in (:ids) and (cast(:channel as varchar) is null or pp.channel = :channel)
+                    order by pp.channel, pp.min_quantity
                     """, params, rs -> {
                 var id = rs.getObject("product_id", UUID.class);
-                prices.computeIfAbsent(id, key -> new ArrayList<>()).add(
-                        new ProductController.Price(ProductController.Channel.valueOf(rs.getString("channel")),
-                                rs.getInt("min_quantity"), rs.getBigDecimal("unit_price").toPlainString()));
+                var list = rs.getBigDecimal("unit_price").setScale(3);
+                var discounted = rs.getBigDecimal("discounted");
+                prices.computeIfAbsent(id, key -> new ArrayList<>()).add(discounted == null
+                        ? new ProductController.Price(ProductController.Channel.valueOf(rs.getString("channel")),
+                                rs.getInt("min_quantity"), list.toPlainString(), null, null)
+                        : new ProductController.Price(ProductController.Channel.valueOf(rs.getString("channel")),
+                                rs.getInt("min_quantity"), discounted.setScale(3).toPlainString(), list.toPlainString(),
+                                rs.getString("label")));
             });
         }
         var images = new HashMap<UUID, List<ProductController.Image>>();

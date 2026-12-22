@@ -658,3 +658,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   .marquee-track { animation: none; }
 }
+
+.main-badge { margin-inline-end: 0.35rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--accent-coral); color: var(--text-on-accent, #fff); font-size: 0.7rem; }
+.order-buttons { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.editor-panel { display: grid; margin-block-start: 1.25rem; padding-block-start: 1rem; border-block-start: 1px solid var(--border-hairline); }

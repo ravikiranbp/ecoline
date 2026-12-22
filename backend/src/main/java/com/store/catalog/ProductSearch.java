@@ -236,7 +236,8 @@ class ProductSearch {
                     union all
                     select c.id from visible_categories c join subtree s on c.parent_id = s.id
                 ), base as (
-                    select p.id, p.brand, p.created_at, rp.unit_price as price, m.rating_average,
+                    select p.id, p.brand, p.created_at,
+                           discounted_unit_price(p.id, :channel, rp.unit_price) as price, m.rating_average,
                            coalesce(m.rating_count, 0) as rating_count, coalesce(m.sold_30d, 0) as sold,
                            coalesce(m.best_seller, false) as best_seller, %s as relevance
                     from products p join visible_categories c on c.id = p.category_id

@@ -49,11 +49,26 @@ class ProductImageService {
             }
             storage.upload(key, bytes);
             var id = UUID.randomUUID();
-            jdbc.update("insert into product_images (id, product_id, storage_key, alt_text) values (?, ?, ?, ?)",
-                    id, productId, key, altText.trim());
+            jdbc.update("""
+                    insert into product_images (id, product_id, storage_key, alt_text, sort_order)
+                    values (?, ?, ?, ?, (select coalesce(max(sort_order) + 1, 0) from product_images where product_id = ?))
+                    """, id, productId, key, altText.trim(), productId);
             jdbc.update("delete from image_upload_reservations where storage_key = ?", key);
-            return new ProductController.Image(id, altText.trim(), 0, true);
+            var order = jdbc.queryForObject("select sort_order from product_images where id = ?", Integer.class, id);
+            return new ProductController.Image(id, altText.trim(), order == null ? 0 : order, true);
         });
+    }
+
+    /** Sets the gallery order; the first image is the main picture on cards and the product page. */
+    @Transactional
+    void reorder(UUID productId, java.util.List<UUID> imageIds) {
+        var current = jdbc.queryForList("select id from product_images where product_id = ? for update", UUID.class, productId);
+        if (current.size() != imageIds.size() || !new java.util.HashSet<>(current).equals(new java.util.HashSet<>(imageIds))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The product's images changed; reload and try again");
+        }
+        var rows = new java.util.ArrayList<Object[]>();
+        for (var i = 0; i < imageIds.size(); i++) rows.add(new Object[] { i, imageIds.get(i), productId });
+        jdbc.batchUpdate("update product_images set sort_order = ? where id = ? and product_id = ?", rows);
     }
 
     @Transactional

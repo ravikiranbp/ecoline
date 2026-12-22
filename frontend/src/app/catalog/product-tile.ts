@@ -2,12 +2,13 @@ import { NgOptimizedImage } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Channel, Product } from './catalog-api';
-import { productLink, publicImageUrl, unitPrice, visibleImages } from './product-format';
+import { priceInfo, productLink, publicImageUrl, visibleImages } from './product-format';
+import { PriceTag } from './price-tag';
 
 /** Compact product card used in "Similar products" and "Customers also bought" rows. */
 @Component({
   selector: 'app-product-tile',
-  imports: [NgOptimizedImage, RouterLink],
+  imports: [NgOptimizedImage, RouterLink, PriceTag],
   template: `
     @let target = link();
     <a class="tile" [routerLink]="target.link" [queryParams]="target.query">
@@ -18,7 +19,7 @@ import { productLink, publicImageUrl, unitPrice, visibleImages } from './product
       </span>
       <span class="name" data-mt>{{ product().name }}</span>
       @if (channel() === 'CORPORATE') { <span class="price muted">Contact us for a quote</span> }
-      @else if (price(); as amount) { <span class="price u-mono" translate="no">KWD {{ amount }}</span> }
+      @else if (price(); as info) { <app-price-tag class="price" [info]="info" size="sm" /> }
     </a>
   `,
   styles: [`
@@ -43,7 +44,7 @@ export class ProductTile {
   readonly product = input.required<Product>();
   readonly channel = input<Channel>('RETAIL');
   readonly image = computed(() => visibleImages(this.product())[0]);
-  readonly price = computed(() => unitPrice(this.product(), this.channel()));
+  readonly price = computed(() => priceInfo(this.product(), this.channel()));
   readonly link = computed(() => productLink(this.product(), this.channel()));
 
   imageUrl(imageId: string): string { return publicImageUrl(this.product(), imageId); }

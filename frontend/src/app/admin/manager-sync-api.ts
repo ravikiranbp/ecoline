@@ -16,7 +16,10 @@ export interface OutboxEntry {
   id: string; sourceId: string; reference: string | null; status: OutboxStatus; attempts: number;
   nextAttemptAt: string; lastHttpStatus: number | null; lastError: string | null; createdAt: string;
 }
-export type StockStatus = 'IN_SYNC' | 'SUSPECTED' | 'DRIFT' | 'MISSING_IN_MANAGER' | 'SKIPPED_PENDING_SYNC';
+export type StockStatus = 'IN_SYNC' | 'SUSPECTED' | 'DRIFT' | 'MISSING_IN_MANAGER' | 'SKIPPED_PENDING_SYNC'
+  | 'RESERVED_EXCEEDS_MANAGER';
+/** stockMaster: Manager.io owns stock and confirmed differences update this store every intervalMinutes. */
+export interface SyncStatus { enabled: boolean; stockMaster: boolean; intervalMinutes: number }
 export interface StockEntry {
   productId: string; managerItemKey: string; managerQty: string | number | null; localQty: number;
   status: StockStatus; consecutiveMismatches: number; firstMismatchAt: string | null; lastCheckedAt: string;
@@ -48,8 +51,8 @@ export class ManagerSyncApi {
       { headers, body: { expectedManagerItemKey, reason } }));
   }
 
-  status(): Promise<{ enabled: boolean }> {
-    return firstValueFrom(this.http.get<{ enabled: boolean }>('/api/admin/manager-sync/status'));
+  status(): Promise<SyncStatus> {
+    return firstValueFrom(this.http.get<SyncStatus>('/api/admin/manager-sync/status'));
   }
 
   outbox(status?: OutboxStatus): Promise<Page<OutboxEntry>> {

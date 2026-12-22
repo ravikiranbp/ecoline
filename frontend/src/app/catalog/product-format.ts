@@ -5,6 +5,21 @@ export function unitPrice(product: Product, channel: Channel): string | null {
   return product.prices.find(price => price.channel === channel && price.minQuantity === 1)?.unitPrice ?? null;
 }
 
+/** Quantity-one price with its list price (MRP) and rounded "% off" when a discount applies. */
+export interface PriceInfo { price: string; listPrice: string | null; percentOff: number | null; label: string | null }
+export function priceInfo(product: Product, channel: Channel): PriceInfo | null {
+  const tier = product.prices.find(price => price.channel === channel && price.minQuantity === 1);
+  if (!tier) return null;
+  const list = tier.listPrice ? Number(tier.listPrice) : 0;
+  const percent = list > 0 ? Math.round((1 - Number(tier.unitPrice) / list) * 100) : 0;
+  return {
+    price: tier.unitPrice,
+    listPrice: tier.listPrice ?? null,
+    percentOff: tier.listPrice && percent > 0 ? percent : null,
+    label: tier.discountLabel ?? null,
+  };
+}
+
 export function visibleImages(product: Product): ProductImage[] {
   return product.images.filter(image => image.active).sort((a, b) => a.sortOrder - b.sortOrder);
 }

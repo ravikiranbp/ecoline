@@ -10,7 +10,19 @@ Phase 1 includes staff account management. Phase 2 includes category navigation,
 - **Phase 4 / orders and privacy:** guest orders and their details are to be retained without automatic deletion; confirm privacy, legal, accounting, audit and backup obligations before deployment. Confirm final cancellation times and operational handling of payments received after reservation expiry; external payment links must expire in time. Automatic external payment verification, returns and refunds are not implemented.
 - **Customer accounts:** select OTP delivery providers and authentication setup. SMS provider is undecided; WhatsApp Business Cloud API and email through an Outlook-compatible provider are on hold. Public signup, contact verification and password recovery remain unavailable until secure verification is implemented. Sign-in requires an existing verified account; no customer provisioning flow is provided. The requested account-data retention is indefinite, subject to the final privacy policy. Previously placed guest orders are never linked to an account.
 - **Phase 5 / WhatsApp notifications:** the outbox worker, Cloud API provider, development mock, retries and dead-letter handling are implemented but disabled by default. Obtain a WhatsApp Business Cloud API account, phone number ID, access token and two approved templates, then validate against the real API before enabling `CLOUD_API`.
-- **Phase 6 / Manager.io:** the API2 client, outbox processor, reconciler and admin screens are implemented but disabled by default and not verified against a real Manager instance. Provide API access to a test Manager business, the retail customer UUID and item keys; confirm the sales-invoice body fields and that `PUT` to a new key creates an invoice. Decide stock ownership (the reconciler only reports differences) and agree a shared allocation process: eventual sync alone cannot prevent overselling across sales channels.
+- **Phase 6 / Manager.io:** the API2 client, outbox processor, reconciler and admin screens are implemented but disabled by default and not verified against a real Manager instance. Provide API access to a test Manager business, the retail customer UUID and item keys; confirm the sales-invoice body fields and that `PUT` to a new key creates an invoice. Stock ownership: with `MANAGER_STOCK_MASTER=true` Manager.io is the stock master (see **Manager.io synchronization**); confirm the client uses Manager Cloud or Server. Syncing every few minutes narrows but cannot fully remove overselling between channels; staff confirm stock before payment and per-product online buffers cover the gap.
+- **Open decisions: restock, stock corrections and price source (to revisit with the client and their accountant).**
+  1. **Restock entered on the website:** what should be created in Manager.io? Options:
+     - a goods receipt (quantity only; the accountant adds the supplier bill later)
+     - a purchase invoice (staff enter the supplier and cost price)
+     - nothing (staff restock in Manager.io only)
+  2. **Stock reductions entered on the website** (damage, loss, count corrections): an inventory write-off in Manager.io, or a website-only change with staff fixing Manager.io manually?
+  3. **Base price (MRP) source:** staff edit it on the website (current behaviour), or take Manager.io's selling price for each item?
+
+  Until these are decided:
+  - While Manager.io is the stock master, stock for **products linked to Manager.io** can only be changed in Manager.io. The website blocks local adjustments for them, because the sync would otherwise revert them.
+  - Unlinked products and stores without stock-master mode keep using website adjustments.
+  - Prices and discounts are maintained on the website.
 
 Do not share API keys, passwords, phone numbers or other credentials in chat.
 
@@ -88,6 +100,22 @@ For local demos without S3, set `IMAGE_STORAGE_LOCAL_DIR` to a folder (with `IMA
 The storefront is at `/`; administrators manage products and categories at `/admin/catalog`. Public product listing and detail endpoints are `/api/products` and `/api/products/{id}`. The listing accepts `channel` (`RETAIL` or `CORPORATE`), `categoryId`, `search`, `after`, and `limit`. Administrators use `/api/admin/products` and `/api/admin/products/{id}`. Prices are decimal strings with exactly three fractional digits; enabled channels require a quantity-one tier. Product updates require the current `version`.
 
 Product listing loads prices and image metadata in batches rather than issuing separate queries for every product.
+
+**Product editor (Catalog → Edit).** Besides name, SKU, brand, category, channel, description, specifications and list-price tiers, the editor shows:
+- **Images:** upload several pictures per product. The first image is the main picture on cards and the product page. Use ↑/↓ or **Make main** to reorder (`PUT /api/admin/products/{id}/images/order` with the full list of image IDs; a stale list returns 409).
+- **Discounts and price after discount:** the list price (MRP) and what customers pay now for each tier, this product's discounts, and a form to add one with a live preview.
+- **Stock (staff only):** on hand, reserved, available and sellable online. Restock (+) or correct (−) with a reason, and set the online buffer. Products whose stock comes from Manager.io show a note instead of the adjustment form. Stock quantities are never shown to customers; they only see "In stock" or "Out of stock".
+
+## Discounts
+
+List prices in `product_prices` are the MRP and are never changed by discounts. Discount rules live in `price_discounts` (migration V33), and every change is audited (`PRICE_DISCOUNT` entries):
+- **Scope:** one product (added in the product editor) or a category including all its subcategories (added at `/admin/discounts`).
+- **Channel:** retail, corporate or both. Corporate prices are not public; they show in the editor for staff quoting.
+- **Kind:** a percentage (up to 100) or a fixed KWD amount off per unit, applied to every quantity tier. The result is rounded to the fil and never goes below zero.
+- **Schedule:** optional start and end times; rules can also be paused and resumed. A scheduler refreshes the catalog cache within about a minute of a start or end time.
+- **Best price wins:** when several rules apply, the lowest resulting price is used. The PostgreSQL functions `best_price_discount` and `discounted_unit_price` calculate it, so listings, price filters, price sorting, product pages, the cart and checkout all use the same price.
+
+The storefront shows the discounted price with the MRP struck through and "−N%" on cards, product pages and recommendation tiles, plus the discount label on the product page. Order lines record the price actually charged. Administrator endpoints: `GET/POST /api/admin/discounts` (`?appliesTo={productId}` lists the rules that can apply to one product), `PUT/DELETE /api/admin/discounts/{id}` (updates require `version`), and `GET /api/admin/products/{id}/pricing`. Taking the base price from Manager.io instead is an open decision (see the top of this file).
 
 Images are disabled by default. To enable S3-compatible storage, set `IMAGE_STORAGE_ENABLED=true`, `IMAGE_STORAGE_ENDPOINT` (HTTPS), `IMAGE_STORAGE_REGION`, `IMAGE_STORAGE_BUCKET`, `IMAGE_STORAGE_ACCESS_KEY`, and `IMAGE_STORAGE_SECRET_KEY`. Use a private bucket and restricted credentials. Uploads accept WebP images up to 5 MB with bounded dimensions; the API serves images through backend routes. No real S3 provider has been tested.
 
@@ -264,8 +292,19 @@ Administrators use `/admin/manager-sync` to map each website product to one Mana
 
 An administrator can requeue a dead-letter entry with a reason (audited). This is safe because it reuses the same key.
 
-**Reconciler.** Every interval, one instance (PostgreSQL advisory lock) reads `GET /api2/inventory-items` page by page and compares Manager's `QtyOnHand` with this store's on-hand quantity for mapped products. It **reports only** and never changes local stock, because stock ownership is not agreed. To tolerate stale reads, it skips products with unsent invoices or invoices sent in the last ten minutes, and marks a mismatch `SUSPECTED` first, then `DRIFT` (or `MISSING_IN_MANAGER`) only when the next poll confirms it. A failed or unrecognised response leaves previous results unchanged.
+**Reconciler.** Every interval, one instance (PostgreSQL advisory lock) reads `GET /api2/inventory-items` page by page and compares Manager's `QtyOnHand` with this store's on-hand quantity for mapped products. By default it **reports only** and never changes local stock. To tolerate stale reads, it skips products with unsent invoices or invoices sent in the last ten minutes, and marks a mismatch `SUSPECTED` first, then `DRIFT` (or `MISSING_IN_MANAGER`) only when the next poll confirms it. A failed or unrecognised response leaves previous results unchanged.
 
+**Manager.io as stock master (`MANAGER_STOCK_MASTER=true`, requires `MANAGER_SYNC_ENABLED=true`).** This is for businesses whose shop sales, purchases and write-offs are recorded in Manager.io.
+- **What it applies:** a difference seen with the same Manager quantity in two consecutive polls. At the default 5-minute interval, shop changes reach the website within about 5–10 minutes.
+- **How it applies it:** through `InventoryService.syncOnHand`, which sets on-hand to Manager's quantity, records an `EXTERNAL_SYNC` row in `inventory_ledger` and writes an `INVENTORY_EXTERNAL_SYNC` audit entry. Fractional quantities are rounded down and negative ones become 0.
+- **No double-counting:** website sales are still invoiced to Manager.io. Products with unsent or just-sent invoices are skipped until Manager has caught up, so a sale is never subtracted twice.
+- **Reservations are protected:** units reserved for unpaid website orders are never removed. If Manager.io has fewer units than are reserved, on-hand stays at the reserved amount and the product is listed as **Reserved exceeds Manager.io** for staff follow-up.
+- **Missing items are not zeroed:** products missing in Manager.io are reported only.
+- **Unmapped products:** products without a mapping keep being managed in this store.
+- **Local adjustments are blocked for mapped products:** restocks and corrections on the website would be overwritten by the next sync, so `POST /api/admin/inventory/{id}/adjustments` returns 409 and staff record them in Manager.io instead. The Inventory page and the product editor show "Stock from Manager.io"; the online buffer stays editable. The inventory module defines a `StockAuthority` interface that `manager_sync` implements, so inventory does not depend on manager_sync.
+- **Requirement:** the client's books must be reachable through the API, which needs Manager **Cloud** or **Server**. The Desktop edition cannot be integrated.
+
+**Online buffer.** ADMIN and MANAGER can hold units back from website sale per product on the Inventory page (`PUT /api/admin/inventory/{id}/online-buffer`, audited). Website availability, the "In stock" labels, the "In stock only" filter and checkout reservations use on-hand − reserved − buffer. Physical stock and staff actions are unchanged. Use it for fast sellers to cover the gap before a shop sale reaches the website.
 **Unverified against a real Manager instance.** Manager's published OpenAPI (manager.readme.io) documents the paths, the `X-API-KEY` header and the inventory field names, but not request bodies, response envelopes or whether `PUT` creates a resource at a new key. All body assumptions are in `SalesInvoiceMapper` (`IssueDate`, `Reference`, `Customer`, `Description`, `Lines[Item, LineDescription, Qty, SalesUnitPrice]`), and the inventory response is accepted as a top-level array or the single array property of an object. Before enabling sync, read an existing invoice and the inventory list through the client's API, adjust the mapper if needed, and confirm that `PUT` to a new key creates the invoice. Reconciliation does not prevent overselling across channels; a shared allocation process is still required.
 
 **Tests.** `JdkStubManagerSyncTests` runs the scenarios against a stub on the JDK's built-in HTTP server: retries reusing one key and body with exponential backoff, duplicate event delivery, dead letters, stale and confirmed drift reads, and skipping products with unsent invoices. `WireMockManagerSyncTests` runs the same scenarios against WireMock with `mvn -Pwiremock`; WireMock must be available from the Maven repository. Both need the PostgreSQL test variables and use a throwaway schema.

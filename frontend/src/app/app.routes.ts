@@ -64,6 +64,11 @@ export const routes: Routes = [
     data: { admin: true },
   },
   {
+    path: 'admin/discounts',
+    canActivate: [staffGuard('ADMIN')],
+    loadComponent: () => import('./admin/discounts').then((module) => module.Discounts),
+  },
+  {
     path: 'admin/manager-sync',
     canActivate: [staffGuard('ADMIN')],
     loadComponent: () => import('./admin/manager-sync').then((module) => module.ManagerSync),

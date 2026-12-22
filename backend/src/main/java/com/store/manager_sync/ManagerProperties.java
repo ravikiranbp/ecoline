@@ -6,10 +6,17 @@ import java.util.UUID;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+/**
+ * @param stockMaster when true, Manager.io is the stock master: confirmed stock differences are applied to this store's
+ *                    on-hand stock (audited). When false (default), differences are only reported.
+ */
 @ConfigurationProperties(prefix = "store.manager")
 record ManagerProperties(boolean enabled, String apiUrl, String apiKey, UUID retailCustomerKey,
-                         Duration reconcileInterval) {
+                         Duration reconcileInterval, boolean stockMaster) {
     ManagerProperties {
+        if (stockMaster && !enabled) {
+            throw new IllegalArgumentException("MANAGER_STOCK_MASTER requires MANAGER_SYNC_ENABLED=true");
+        }
         if (reconcileInterval == null || reconcileInterval.compareTo(Duration.ofMinutes(1)) < 0) {
             throw new IllegalArgumentException("MANAGER_RECONCILE_INTERVAL must be at least PT1M");
         }
@@ -32,6 +39,6 @@ record ManagerProperties(boolean enabled, String apiUrl, String apiKey, UUID ret
 
     @Override
     public String toString() {
-        return "ManagerProperties[enabled=" + enabled + ", apiUrl=" + apiUrl + "]";
+        return "ManagerProperties[enabled=" + enabled + ", apiUrl=" + apiUrl + ", stockMaster=" + stockMaster + "]";
     }
 }

@@ -1009,6 +1009,66 @@ class PostgresIntegrationTests {
         assertEquals(wiredId, popular.get("id").asText());
         assertTrue(popular.get("bestSeller").asBoolean());
         assertEquals(10, popular.get("boughtLastMonth").asInt());
+        verifyDiscounts(adminClient, categoryId, wirelessId, wiredId);
+    }
+
+    /** Category and product discounts: best price wins, schedules, search/sort on effective price, cart, audit. */
+    private void verifyDiscounts(HttpClient adminClient, String categoryId, String wirelessId, String wiredId)
+            throws Exception {
+        var mapper = JsonMapper.builder().build();
+        var anonymous = HttpClient.newHttpClient();
+        var categorySale = post(adminClient, "/api/admin/discounts", "{\"scope\":\"CATEGORY\",\"categoryId\":\"" + categoryId
+                + "\",\"channel\":\"RETAIL\",\"kind\":\"PERCENT\",\"value\":\"10\",\"label\":\"Audio week\",\"active\":true}");
+        assertEquals(201, categorySale.statusCode(), categorySale.body());
+        var wireless = mapper.readTree(get(anonymous, "/api/products/" + wirelessId).body()).get("prices").get(0);
+        assertEquals("45.000", wireless.get("unitPrice").asText());
+        assertEquals("50.000", wireless.get("listPrice").asText());
+        assertEquals("Audio week", wireless.get("discountLabel").asText());
+
+        var productSale = post(adminClient, "/api/admin/discounts", "{\"scope\":\"PRODUCT\",\"productId\":\"" + wirelessId
+                + "\",\"channel\":\"BOTH\",\"kind\":\"AMOUNT\",\"value\":\"10.000\",\"active\":true}");
+        assertEquals(201, productSale.statusCode(), productSale.body());
+        var productSaleId = mapper.readTree(productSale.body()).get("id").asText();
+        assertEquals(201, post(adminClient, "/api/admin/discounts", "{\"scope\":\"PRODUCT\",\"productId\":\"" + wirelessId
+                + "\",\"channel\":\"RETAIL\",\"kind\":\"PERCENT\",\"value\":\"90\",\"startsAt\":\""
+                + java.time.OffsetDateTime.now().plusDays(1) + "\",\"active\":true}").statusCode());
+        assertEquals("40.000", mapper.readTree(get(anonymous, "/api/products/" + wirelessId).body())
+                .get("prices").get(0).get("unitPrice").asText(), "lowest running price wins; future schedule ignored");
+        var pricing = get(adminClient, "/api/admin/products/" + wirelessId + "/pricing").body();
+        assertTrue(pricing.contains("\"channel\":\"CORPORATE\",\"minQuantity\":1,\"listPrice\":\"50.000\",\"unitPrice\":\"40.000\""),
+                pricing);
+        assertEquals("50.000", mapper.readTree(get(adminClient, "/api/admin/products/" + wirelessId).body())
+                .get("prices").get(0).get("unitPrice").asText(), "the editor keeps the list price");
+        var range = mapper.readTree(get(anonymous, "/api/products?search=headphones&minPrice=30&maxPrice=41").body())
+                .get("items");
+        assertEquals(1, range.size(), "price filters use the discounted price");
+        assertEquals(wirelessId, range.get(0).get("id").asText());
+        assertEquals("18.000", mapper.readTree(get(anonymous, "/api/products/" + wiredId).body())
+                .get("prices").get(0).get("unitPrice").asText());
+
+        assertEquals(200, post(adminClient, "/api/admin/inventory/" + wirelessId + "/adjustments",
+                "{\"delta\":3,\"reason\":\"Discount test stock\"}").statusCode());
+        var shopper = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
+        var cartId = mapper.readTree(post(shopper, "/api/carts", "{}").body()).get("id").asText();
+        var added = post(shopper, "/api/carts/" + cartId + "/items/" + wirelessId, "{\"quantity\":2}");
+        assertEquals(200, added.statusCode(), added.body());
+        assertEquals("80.000", mapper.readTree(added.body()).get("total").asText(), "the cart charges the discounted price");
+
+        assertEquals(400, post(adminClient, "/api/admin/discounts", "{\"scope\":\"PRODUCT\",\"productId\":\"" + wirelessId
+                + "\",\"channel\":\"RETAIL\",\"kind\":\"PERCENT\",\"value\":\"150\",\"active\":true}").statusCode());
+        assertEquals(400, post(adminClient, "/api/admin/discounts", "{\"scope\":\"CATEGORY\",\"channel\":\"RETAIL\","
+                + "\"kind\":\"AMOUNT\",\"value\":\"1\",\"active\":true}").statusCode());
+        assertEquals(400, post(adminClient, "/api/admin/discounts", "{\"scope\":\"PRODUCT\",\"productId\":\"" + wirelessId
+                + "\",\"channel\":\"RETAIL\",\"kind\":\"AMOUNT\",\"value\":\"1\",\"startsAt\":\"2030-01-02T00:00:00Z\","
+                + "\"endsAt\":\"2030-01-01T00:00:00Z\",\"active\":true}").statusCode());
+        assertEquals(3, mapper.readTree(get(adminClient, "/api/admin/discounts?appliesTo=" + wirelessId).body()).size());
+
+        assertEquals(204, delete(adminClient, "/api/admin/discounts/" + productSaleId).statusCode());
+        assertEquals("45.000", mapper.readTree(get(anonymous, "/api/products/" + wirelessId).body())
+                .get("prices").get(0).get("unitPrice").asText());
+        assertEquals(4, jdbc.queryForObject("select count(*) from audit_logs where entity_type = 'PRICE_DISCOUNT'",
+                Integer.class));
+        jdbc.update("delete from price_discounts");
     }
 
     private HttpResponse<String> customerLogin(HttpClient client, String identifier, String password) throws Exception {

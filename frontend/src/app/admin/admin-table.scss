@@ -160,3 +160,5 @@ input, select {
   .layout.has-detail { grid-template-columns: 1fr; }
   .detail { position: static; }
 }
+
+.buffer-form { margin-block-start: 0.85rem; padding-block-start: 0.85rem; border-block-start: 1px dashed var(--border-hairline); }

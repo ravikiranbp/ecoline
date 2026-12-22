@@ -12,13 +12,14 @@ import { CartApi } from '../cart/cart-api';
 import { CartStore } from '../cart/cart-store';
 import { CorporateApi } from '../corporate/corporate-api';
 import { CatalogApi, Category, Channel, Product } from './catalog-api';
-import { publicImageUrl, specRows, unitPrice, visibleImages } from './product-format';
+import { priceInfo, publicImageUrl, specRows, unitPrice, visibleImages } from './product-format';
+import { PriceTag } from './price-tag';
 import { ProductTile } from './product-tile';
 import { EligibilityView, Review, ReviewsApi, ReviewSummary } from './reviews-api';
 
 @Component({
   selector: 'app-product-page',
-  imports: [DatePipe, FormsModule, NgOptimizedImage, RouterLink, ProductTile],
+  imports: [DatePipe, FormsModule, NgOptimizedImage, RouterLink, ProductTile, PriceTag],
   templateUrl: './product-page.html',
   styleUrls: ['./product-page.scss', './product-page.device.scss'],
 })
@@ -59,6 +60,7 @@ export class ProductPage {
   readonly activeImage = computed(() =>
     this.images().find(image => image.id === this.activeImageId()) ?? this.images()[0] ?? null);
   readonly price = computed(() => { const product = this.product(); return product ? unitPrice(product, this.channel()) : null; });
+  readonly priceInfo = computed(() => { const product = this.product(); return product ? priceInfo(product, this.channel()) : null; });
   readonly specs = computed(() => { const product = this.product(); return product ? specRows(product) : []; });
   readonly breadcrumb = computed(() => {
     const product = this.product();

@@ -43,6 +43,13 @@ class ProductImageController {
         images.setVisibility(productId, imageId, request.active());
     }
 
+    @PutMapping("/api/admin/products/{productId}/images/order")
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reorder(@PathVariable UUID productId, @jakarta.validation.Valid @RequestBody OrderRequest request) {
+        images.reorder(productId, request.imageIds());
+    }
+
     @DeleteMapping("/api/admin/products/{productId}/images/{imageId}")
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -66,4 +73,6 @@ class ProductImageController {
     }
 
     record VisibilityRequest(@jakarta.validation.constraints.NotNull Boolean active) {}
+    record OrderRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(max = 50)
+                        java.util.List<@jakarta.validation.constraints.NotNull UUID> imageIds) {}
 }

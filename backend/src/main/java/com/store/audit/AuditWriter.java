@@ -107,6 +107,37 @@ public class AuditWriter {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void inventorySynced(UUID productId, String source, long beforeOnHand, long afterOnHand, long reserved,
+                                java.math.BigDecimal externalQty) {
+        jdbc.update("""
+                insert into audit_logs
+                    (id, actor_user_id, actor_role, action, entity_type, entity_id, before_state, after_state)
+                values (?, null, null, 'INVENTORY_EXTERNAL_SYNC', 'PRODUCT', ?,
+                    jsonb_build_object('onHand', ?, 'reserved', ?),
+                    jsonb_build_object('onHand', ?, 'reserved', ?, 'source', cast(? as text), 'externalQty', ?::numeric))
+                """, UUID.randomUUID(), productId, beforeOnHand, reserved, afterOnHand, reserved, source, externalQty);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void discountChanged(UUID actorId, String role, UUID discountId, String action, String before, String after) {
+        jdbc.update("""
+                insert into audit_logs
+                    (id, actor_user_id, actor_role, action, entity_type, entity_id, before_state, after_state)
+                values (?, ?, ?, ?, 'PRICE_DISCOUNT', ?, cast(? as jsonb), cast(? as jsonb))
+                """, UUID.randomUUID(), actorId, role, action, discountId, before, after);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void inventoryBufferChanged(UUID actorId, String role, UUID productId, long before, long after) {
+        jdbc.update("""
+                insert into audit_logs
+                    (id, actor_user_id, actor_role, action, entity_type, entity_id, before_state, after_state)
+                values (?, ?, ?, 'INVENTORY_BUFFER_CHANGED', 'PRODUCT', ?,
+                    jsonb_build_object('onlineBuffer', ?), jsonb_build_object('onlineBuffer', ?))
+                """, UUID.randomUUID(), actorId, role, productId, before, after);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void notificationCancelled(UUID actorId, String role, UUID notificationId, String before, String reason) {
         jdbc.update("""
                 insert into audit_logs

@@ -39,6 +39,8 @@ abstract class ManagerSyncScenarioTests {
     @Autowired ManagerSyncEnqueuer enqueuer;
     @Autowired ManagerOutboxProcessor processor;
     @Autowired ManagerStockReconciler reconciler;
+    @Autowired com.store.inventory.InventoryService inventory;
+    @Autowired ManagerProperties properties;
     @Autowired JsonMapper json;
 
     abstract ManagerStub stub();
@@ -50,7 +52,8 @@ abstract class ManagerSyncScenarioTests {
     }
 
     static void register(DynamicPropertyRegistry registry, ManagerStub stub, String schema) {
-        registry.add("spring.datasource.hikari.schema", () -> schema);
+        // Isolated schema first, then public so shared extensions (e.g. pg_trgm) stay visible.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "set search_path to " + schema + ", public");
         registry.add("spring.flyway.default-schema", () -> schema);
         registry.add("spring.flyway.schemas", () -> schema);
         registry.add("store.manager.enabled", () -> "true");
@@ -232,6 +235,60 @@ abstract class ManagerSyncScenarioTests {
         assertEquals("SKIPPED_PENDING_SYNC", stockStatus(productB));
         assertEquals(0, jdbc.queryForObject("select consecutive_mismatches from manager_stock_reconciliation where product_id = ?",
                 Integer.class, productB));
+    }
+
+    @Test
+    void stockMasterAppliesConfirmedManagerQuantitiesWithoutRemovingReservations() {
+        map();
+        jdbc.update("update inventory set on_hand_qty = 5, reserved_qty = 0, online_buffer = 0 where product_id = ?", productA);
+        jdbc.update("update inventory set on_hand_qty = 3, reserved_qty = 3, online_buffer = 0 where product_id = ?", productC);
+        var body = "{\"inventoryItems\":[{\"key\":\"" + itemKeyA + "\",\"QtyOnHand\":8},"
+                + "{\"key\":\"" + itemKeyC + "\",\"QtyOnHand\":1}]}";
+        stub().inventoryBodies(body, body, body);
+
+        assertTrue(reconciler.reconcile(true));
+        assertEquals(5L, onHand(productA), "a single poll is never applied");
+        assertTrue(reconciler.reconcile(true));
+        assertEquals(8L, onHand(productA), "a quantity confirmed by two polls is applied");
+        assertEquals("IN_SYNC", stockStatus(productA));
+        assertEquals(3L, onHand(productC), "units reserved for unpaid website orders are never removed");
+        assertEquals("RESERVED_EXCEEDS_MANAGER", stockStatus(productC));
+        assertEquals(3L, jdbc.queryForObject("""
+                select on_hand_delta from inventory_ledger where product_id = ? and action = 'EXTERNAL_SYNC'
+                """, Long.class, productA));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from audit_logs where entity_id = ? and action = 'INVENTORY_EXTERNAL_SYNC'
+                """, Integer.class, productA));
+
+        assertTrue(reconciler.reconcile(true));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from inventory_ledger where product_id = ? and action = 'EXTERNAL_SYNC'
+                """, Integer.class, productA), "an unchanged quantity is not re-applied");
+        assertEquals("RESERVED_EXCEEDS_MANAGER", stockStatus(productC));
+
+        // The online buffer keeps units back from website sale without changing physical stock.
+        jdbc.update("update inventory set online_buffer = 8 where product_id = ?", productA);
+        assertEquals(0L, inventory.available(productA));
+        assertFalse(inventory.inStock(List.of(productA)).get(productA));
+        jdbc.update("update inventory set online_buffer = 7 where product_id = ?", productA);
+        assertEquals(1L, inventory.available(productA));
+        jdbc.update("update inventory set online_buffer = 0 where product_id = ?", productA);
+
+        // In stock-master mode, mapped products can only be restocked or corrected in Manager.io.
+        jdbc.update("delete from manager_item_mappings where product_id = ?", productB);
+        var current = properties;
+        assertEquals(java.util.Set.of(), new ManagerStockAuthority(current, jdbc).managedProducts(List.of(productA)),
+                "without stock-master mode local adjustments stay allowed");
+        var master = new ManagerStockAuthority(new ManagerProperties(current.enabled(), current.apiUrl(), current.apiKey(),
+                current.retailCustomerKey(), current.reconcileInterval(), true), jdbc);
+        assertEquals(java.util.Set.of(productA), master.managedProducts(List.of(productA, productB)));
+        // Restore the shared fixture for other scenarios.
+        jdbc.update("update inventory set on_hand_qty = 5 where product_id = ?", productA);
+        jdbc.update("update inventory set reserved_qty = 0 where product_id = ?", productC);
+    }
+
+    private long onHand(UUID productId) {
+        return jdbc.queryForObject("select on_hand_qty from inventory where product_id = ?", Long.class, productId);
     }
 
     private String stockStatus(UUID productId) {

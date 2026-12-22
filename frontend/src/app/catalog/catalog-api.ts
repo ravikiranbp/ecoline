@@ -19,8 +19,37 @@ export type CategoryInput = Omit<Category, 'id'>;
 export interface Price {
   channel: Channel;
   minQuantity: number;
+  /** Price charged (after the best running discount on the storefront; the list price in the editor). */
   unitPrice: string;
+  /** List price (MRP), set only when a discount lowers the storefront price. */
+  listPrice?: string | null;
+  discountLabel?: string | null;
 }
+
+export type DiscountScope = 'PRODUCT' | 'CATEGORY';
+export type DiscountKind = 'PERCENT' | 'AMOUNT';
+export type DiscountStatus = 'RUNNING' | 'SCHEDULED' | 'ENDED' | 'PAUSED';
+export interface DiscountInput {
+  scope: DiscountScope;
+  productId: string | null;
+  categoryId: string | null;
+  channel: Visibility;
+  kind: DiscountKind;
+  value: string;
+  label: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: boolean;
+  version?: number;
+}
+export interface Discount extends DiscountInput {
+  id: string;
+  productName: string | null;
+  categoryName: string | null;
+  status: DiscountStatus;
+  version: number;
+}
+export interface TierPrice { channel: Channel; minQuantity: number; listPrice: string; unitPrice: string; discountLabel: string | null }
 
 export interface ProductImage { id: string; altText: string; sortOrder: number; active: boolean }
 export interface Product {
@@ -137,6 +166,35 @@ export class CatalogApi {
     await firstValueFrom(this.http.put(
       `/api/admin/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}/visibility`,
       { active }, { headers, responseType: 'text' }));
+  }
+
+  /** Saves the gallery order; the first image is the main picture. */
+  async reorderImages(productId: string, imageIds: string[]): Promise<void> {
+    const headers = await this.csrf.headers();
+    await firstValueFrom(this.http.put(`/api/admin/products/${encodeURIComponent(productId)}/images/order`,
+      { imageIds }, { headers, responseType: 'text' }));
+  }
+
+  discounts(appliesTo?: string): Promise<Discount[]> {
+    const params: Record<string, string> = appliesTo ? { appliesTo } : {};
+    return firstValueFrom(this.http.get<Discount[]>('/api/admin/discounts', { params }));
+  }
+
+  async saveDiscount(id: string | null, discount: DiscountInput): Promise<Discount> {
+    const headers = await this.csrf.headers();
+    return firstValueFrom(id
+      ? this.http.put<Discount>(`/api/admin/discounts/${encodeURIComponent(id)}`, discount, { headers })
+      : this.http.post<Discount>('/api/admin/discounts', discount, { headers }));
+  }
+
+  async deleteDiscount(id: string): Promise<void> {
+    const headers = await this.csrf.headers();
+    await firstValueFrom(this.http.delete(`/api/admin/discounts/${encodeURIComponent(id)}`, { headers, responseType: 'text' }));
+  }
+
+  /** List and current (discounted) price per tier, for the product editor. */
+  pricing(productId: string): Promise<TierPrice[]> {
+    return firstValueFrom(this.http.get<TierPrice[]>(`/api/admin/products/${encodeURIComponent(productId)}/pricing`));
   }
 
   async deleteImage(productId: string, imageId: string): Promise<void> {

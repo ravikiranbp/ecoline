@@ -28,14 +28,14 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class ManagerSyncController {
     enum OutboxStatus { PENDING, IN_PROGRESS, RETRY, SUCCEEDED, DEAD_LETTER }
-    enum StockStatus { IN_SYNC, SUSPECTED, DRIFT, MISSING_IN_MANAGER, SKIPPED_PENDING_SYNC }
+    enum StockStatus { IN_SYNC, SUSPECTED, DRIFT, MISSING_IN_MANAGER, SKIPPED_PENDING_SYNC, RESERVED_EXCEEDS_MANAGER }
     record OutboxEntry(UUID id, UUID sourceId, String reference, OutboxStatus status, int attempts,
                        Instant nextAttemptAt, Integer lastHttpStatus, String lastError, Instant createdAt) {}
     record OutboxPage(List<OutboxEntry> items, UUID nextCursor) {}
     record StockEntry(UUID productId, UUID managerItemKey, BigDecimal managerQty, long localQty, StockStatus status,
                       int consecutiveMismatches, Instant firstMismatchAt, Instant lastCheckedAt) {}
     record StockPage(List<StockEntry> items, UUID nextCursor) {}
-    record Status(boolean enabled) {}
+    record Status(boolean enabled, boolean stockMaster, long intervalMinutes) {}
     record Requeue(@NotBlank @Size(max = 300) String reason) {}
 
     private final JdbcTemplate jdbc;
@@ -53,7 +53,8 @@ class ManagerSyncController {
     @GetMapping("/api/admin/manager-sync/status")
     @PreAuthorize("hasRole('ADMIN')")
     ResponseEntity<Status> status() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Status(properties.enabled()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Status(properties.enabled(), properties.stockMaster(),
+                properties.reconcileInterval().toMinutes()));
     }
 
     @GetMapping("/api/admin/manager-sync/outbox")

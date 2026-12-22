@@ -19,11 +19,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Polls Manager inventory items and reports stock drift for mapped products. It never modifies local stock: stock
- * authority between this store and Manager has not been agreed.
+ * Polls Manager inventory items for mapped products and compares them with this store's on-hand stock.
  *
- * Stale reads are tolerated: products with unsent or recently sent invoices are skipped, and a mismatch is reported
- * as DRIFT only after it is observed in two consecutive polls.
+ * <p>Report-only (default): differences are recorded as DRIFT; local stock is never changed.
+ * <p>Stock master ({@code MANAGER_STOCK_MASTER=true}): Manager.io owns stock. A difference seen with the same Manager
+ * quantity in two consecutive polls is applied to on-hand stock through {@link InventoryService#syncOnHand} (audited,
+ * never below units reserved for unpaid website orders). Products missing in Manager are reported, never zeroed.
+ *
+ * <p>Stale reads are tolerated: products with unsent or recently sent invoices are skipped (so a website sale is never
+ * subtracted twice), and nothing is reported or applied from a single poll.
  */
 @Component
 class ManagerStockReconciler {
@@ -33,6 +37,7 @@ class ManagerStockReconciler {
     static final int CONFIRMATIONS = 2;
     private static final long ADVISORY_LOCK = 0x4D414E4147455231L;
     private record Mapping(UUID productId, UUID itemKey) {}
+    private record LastPoll(UUID itemKey, BigDecimal managerQty, int mismatches) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -58,6 +63,10 @@ class ManagerStockReconciler {
     }
 
     boolean reconcile() {
+        return reconcile(properties.stockMaster());
+    }
+
+    boolean reconcile(boolean applyStock) {
         final Map<UUID, BigDecimal> managerQty;
         try {
             managerQty = fetchQuantities();
@@ -70,17 +79,22 @@ class ManagerStockReconciler {
             if (!Boolean.TRUE.equals(jdbc.queryForObject("select pg_try_advisory_xact_lock(?)", Boolean.class, ADVISORY_LOCK))) {
                 return false;
             }
-            apply(managerQty);
+            apply(managerQty, applyStock);
             return true;
         });
         return Boolean.TRUE.equals(applied);
     }
 
-    private void apply(Map<UUID, BigDecimal> managerQty) {
+    private void apply(Map<UUID, BigDecimal> managerQty, boolean applyStock) {
         var mappings = jdbc.query("select product_id, manager_item_key from manager_item_mappings",
                 (rs, row) -> new Mapping(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)));
         var local = inventory.onHand(mappings.stream().map(Mapping::productId).toList());
+        var previous = new HashMap<UUID, LastPoll>();
+        jdbc.query("select product_id, manager_item_key, manager_qty, consecutive_mismatches from manager_stock_reconciliation",
+                rs -> { previous.put(rs.getObject(1, UUID.class),
+                        new LastPoll(rs.getObject(2, UUID.class), rs.getBigDecimal(3), rs.getInt(4))); });
         int drift = 0;
+        int synced = 0;
         for (var mapping : mappings) {
             var localQty = local.get(mapping.productId());
             if (pendingSync(mapping.productId())) {
@@ -92,13 +106,34 @@ class ManagerStockReconciler {
                 drift += save(mapping, null, localQty, "MISSING_IN_MANAGER", true) ? 1 : 0;
             } else if (remote.compareTo(BigDecimal.valueOf(localQty)) == 0) {
                 save(mapping, remote, localQty, "IN_SYNC", false);
+            } else if (applyStock && confirmedValue(previous.get(mapping.productId()), mapping, remote)) {
+                var result = inventory.syncOnHand(mapping.productId(), wholeUnits(remote), "Manager.io", remote);
+                synced += result.changed() ? 1 : 0;
+                save(mapping, remote, result.onHandAfter(), result.shortage() ? "RESERVED_EXCEEDS_MANAGER" : "IN_SYNC",
+                        result.shortage());
+                if (result.shortage()) {
+                    log.warn("event=manager_stock_shortage product_id={} manager_qty={} reserved={}",
+                            mapping.productId(), remote, result.reserved());
+                }
             } else {
                 drift += save(mapping, remote, localQty, "DRIFT", true) ? 1 : 0;
             }
         }
         jdbc.update("delete from manager_stock_reconciliation where product_id not in (select product_id from manager_item_mappings)");
-        log.info("event=manager_reconcile_completed mapped={} manager_items={} drift={}", mappings.size(),
-                managerQty.size(), drift);
+        log.info("event=manager_reconcile_completed mapped={} manager_items={} drift={} synced={} stock_master={}",
+                mappings.size(), managerQty.size(), drift, synced, applyStock);
+    }
+
+    /** The previous poll saw the same item with the same (different-from-local) Manager quantity. */
+    private static boolean confirmedValue(LastPoll previous, Mapping mapping, BigDecimal remote) {
+        return previous != null && previous.itemKey().equals(mapping.itemKey()) && previous.mismatches() > 0
+                && previous.managerQty() != null && previous.managerQty().compareTo(remote) == 0;
+    }
+
+    /** Manager quantities may be fractional or negative (oversold); the store tracks whole units from zero. */
+    private static long wholeUnits(BigDecimal quantity) {
+        var floored = quantity.max(BigDecimal.ZERO).setScale(0, java.math.RoundingMode.FLOOR);
+        return floored.compareTo(BigDecimal.valueOf(Long.MAX_VALUE / 2)) > 0 ? Long.MAX_VALUE / 2 : floored.longValueExact();
     }
 
     /** Unsent invoices, or invoices sent within ten minutes, may not yet be reflected in Manager's quantities. */

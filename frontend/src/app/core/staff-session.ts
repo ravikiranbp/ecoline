@@ -17,6 +17,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { path: '/admin/notifications', label: 'Notifications', roles: ['ADMIN', 'MANAGER'] },
   { path: '/admin/reviews', label: 'Reviews', roles: ['ADMIN', 'MANAGER'] },
   { path: '/admin/catalog', label: 'Catalog', roles: ['ADMIN'] },
+  { path: '/admin/discounts', label: 'Discounts', roles: ['ADMIN'] },
   { path: '/admin/manager-sync', label: 'Manager.io sync', roles: ['ADMIN'] },
   { path: '/admin/staff', label: 'Staff', roles: ['ADMIN'] },
 ];

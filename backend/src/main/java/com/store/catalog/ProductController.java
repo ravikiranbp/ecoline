@@ -111,7 +111,11 @@ class ProductController {
     enum Visibility { RETAIL, CORPORATE, BOTH }
     enum Sort { FEATURED, RELEVANCE, PRICE_ASC, PRICE_DESC, RATING, NEWEST, BEST_SELLING }
 
-    record Price(Channel channel, int minQuantity, String unitPrice) {}
+    /**
+     * Storefront views: unitPrice is the price charged (after the best running discount); listPrice (MRP) and
+     * discountLabel are set only when a discount lowers the price. Admin views always show the editable list price.
+     */
+    record Price(Channel channel, int minQuantity, String unitPrice, String listPrice, String discountLabel) {}
     record Image(UUID id, String altText, int sortOrder, boolean active) {}
     /** Listing signals: average approved rating, best-seller flag and "N+ bought in past month" threshold. */
     record Signals(String rating, boolean bestSeller, Integer boughtLastMonth) {

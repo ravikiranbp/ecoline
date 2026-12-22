@@ -12,14 +12,23 @@ import { errorMessage } from './staff-api';
       <div>
         <p class="eyebrow">Administrator access only.</p>
         <h1>Manager.io synchronization</h1>
-        <p class="hint">Stock reconciliation only reports differences; it never changes stock in this store.</p>
+        @if (stockMaster()) {
+          <p class="hint">Manager.io is the stock master: stock differences confirmed by two checks
+            (every {{ intervalMinutes() }} min) update this store's stock automatically and are recorded in the audit log.</p>
+        } @else {
+          <p class="hint">Stock reconciliation only reports differences; it never changes stock in this store.</p>
+        }
       </div>
       @if (enabled() !== null) {
         <span class="status" [attr.data-status]="enabled() ? 'ENABLED' : 'DISABLED'">
           {{ enabled() ? 'Sync enabled' : 'Sync disabled' }}</span>
       }
     </header>
-    @if (enabled() === true) { <p class="hint">Confirmed orders are sent as sales invoices.</p> }
+    @if (enabled() === true) {
+      <p class="hint">Confirmed orders are sent as sales invoices.
+        <span class="status" [attr.data-status]="stockMaster() ? 'ENABLED' : 'PENDING'">
+          {{ stockMaster() ? 'Stock: Manager.io is master' : 'Stock: report only' }}</span></p>
+    }
     @else if (enabled() === false) { <p class="hint">Nothing is sent to Manager.io.</p> }
     @if (error()) { <p class="alert alert--danger" role="alert" animate.enter="fx-rise-in">{{ error() }}</p> }
     @if (notice()) { <p class="alert alert--ok" role="status" animate.enter="fx-rise-in">{{ notice() }}</p> }
@@ -48,7 +57,12 @@ import { errorMessage } from './staff-api';
             <div>
               <strong class="u-mono">{{ skuFor(entry.productId) }}</strong>
               <span class="status" [attr.data-status]="entry.status === 'DRIFT' ? 'DRIFT' : 'FAILED'">
-                {{ entry.status === 'DRIFT' ? 'Different' : 'Missing in Manager.io' }}</span>
+                {{ entry.status === 'DRIFT' ? 'Different' : entry.status === 'RESERVED_EXCEEDS_MANAGER'
+                  ? 'Reserved exceeds Manager.io' : 'Missing in Manager.io' }}</span>
+              @if (entry.status === 'RESERVED_EXCEEDS_MANAGER') {
+                <p class="error-text">Manager.io has fewer units than are reserved for unpaid website orders. Check the
+                  shop stock and contact the affected customers before sending payment links.</p>
+              }
               <p class="muted">Manager.io: <span class="u-mono">{{ entry.managerQty ?? '—' }}</span> · This store:
                 <span class="u-mono">{{ entry.localQty }}</span> · since {{ entry.firstMismatchAt }}</p>
             </div>
@@ -132,6 +146,8 @@ import { errorMessage } from './staff-api';
   readonly error = signal('');
   readonly notice = signal('');
   readonly enabled = signal<boolean | null>(null);
+  readonly stockMaster = signal(false);
+  readonly intervalMinutes = signal(5);
   readonly deadLetters = signal<OutboxEntry[]>([]);
   readonly drift = signal<StockEntry[]>([]);
   readonly retrying = signal<OutboxEntry | null>(null);
@@ -150,13 +166,16 @@ import { errorMessage } from './staff-api';
 
   async loadSync(): Promise<void> {
     try {
-      const [status, dead, drifted, missing] = await Promise.all([
+      const [status, dead, drifted, missing, shortages] = await Promise.all([
         this.api.status(), this.api.outbox('DEAD_LETTER'),
         this.api.reconciliation('DRIFT'), this.api.reconciliation('MISSING_IN_MANAGER'),
+        this.api.reconciliation('RESERVED_EXCEEDS_MANAGER'),
       ]);
       this.enabled.set(status.enabled);
+      this.stockMaster.set(!!status.stockMaster);
+      if (status.intervalMinutes) this.intervalMinutes.set(status.intervalMinutes);
       this.deadLetters.set(dead.items);
-      this.drift.set([...drifted.items, ...missing.items]);
+      this.drift.set([...shortages.items, ...drifted.items, ...missing.items]);
     } catch (error) {
       await this.showError(error);
     }

@@ -43,6 +43,8 @@ store:
     api-key: ${MANAGER_API_KEY:}
     retail-customer-key: ${MANAGER_RETAIL_CUSTOMER_KEY:}
     reconcile-interval: ${MANAGER_RECONCILE_INTERVAL:PT5M}
+    # When true, Manager.io is the stock master: confirmed stock differences update this store's stock (audited).
+    stock-master: ${MANAGER_STOCK_MASTER:false}
   whatsapp:
     # DISABLED (default, nothing is sent), MOCK (development: logs only) or CLOUD_API.
     provider: ${WHATSAPP_PROVIDER:DISABLED}

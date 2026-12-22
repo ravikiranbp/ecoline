@@ -92,7 +92,7 @@
         </div>
       } @else {
         <div class="price-block">
-          @if (price(); as amount) { <strong class="price u-mono" translate="no">KWD {{ amount }}</strong> }
+          @if (priceInfo(); as info) { <app-price-tag class="price" [info]="info" size="lg" /> }
           @else { <span class="muted">Price unavailable</span> }
           <p class="stock">
             <span class="beacon" [class.beacon--ok]="p.inStock" [class.beacon--danger]="!p.inStock"></span>
@@ -249,7 +249,7 @@
         <button type="button" class="btn btn--primary" (click)="requestQuote()">Request a quote</button>
       } @else {
         <span class="buy-bar-price">
-          @if (price(); as amount) { <strong class="u-mono" translate="no">KWD {{ amount }}</strong> }
+          @if (priceInfo(); as info) { <app-price-tag [info]="info" size="sm" /> }
           <small [class.out]="!p.inStock">{{ p.inStock ? 'In stock' : 'Out of stock' }}</small>
         </span>
         <button type="button" class="btn btn--primary" (click)="addToCart()" [disabled]="!p.inStock || saving() || !price()">

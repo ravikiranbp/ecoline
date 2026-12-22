@@ -231,7 +231,7 @@
             <div class="price-line">
               @if (!admin && channel() === 'CORPORATE') {
                 <strong>Contact us for a quote</strong>
-              } @else if (price(product); as amount) { <strong class="price u-mono">KWD {{ amount }}</strong> }
+              } @else if (priceInfo(product); as info) { <app-price-tag class="price" [info]="info" /> }
               @else { <span>Price unavailable for this channel</span> }
             </div>
             <div class="actions">
@@ -290,7 +290,7 @@
             <p class="sku u-mono">SKU {{ product.sku }}</p>
             <p data-mt>{{ product.description }}</p>
             @if (!admin && channel() !== 'CORPORATE') {
-              @if (price(product); as amount) { <strong class="price price--large u-mono">KWD {{ amount }}</strong> }
+              @if (priceInfo(product); as info) { <app-price-tag class="price price--large" [info]="info" size="lg" /> }
               <p class="stock">
                 <span class="beacon" [class.beacon--ok]="product.inStock" [class.beacon--danger]="!product.inStock"></span>
                 {{ product.inStock ? 'In stock' : 'Out of stock' }}
@@ -404,11 +404,16 @@
       </form>
       @if (productId && selected(); as product) {
         <h3>Images</h3>
-        <p>Upload WebP images up to 5 MB. Hidden images remain available to staff.</p>
-        @for (image of product.images; track image.id) {
+        <p>Upload WebP images up to 5 MB. The first image is the main picture on cards and the product page. Hidden images remain available to staff.</p>
+        @for (image of product.images; track image.id; let i = $index, first = $first, last = $last) {
           <div class="image-row">
             <img [ngSrc]="imageUrl(product, image.id)" [alt]="image.altText" width="100" height="75" loading="lazy">
-            <span>{{ image.altText }}</span>
+            <span>@if (first) { <strong class="main-badge">Main</strong> } {{ image.altText }}</span>
+            <span class="order-buttons">
+              <button type="button" class="secondary" (click)="moveImage(i, i - 1)" [disabled]="first || saving()" aria-label="Move image earlier">↑</button>
+              <button type="button" class="secondary" (click)="moveImage(i, i + 1)" [disabled]="last || saving()" aria-label="Move image later">↓</button>
+              @if (!first) { <button type="button" class="secondary" (click)="moveImage(i, 0)" [disabled]="saving()">Make main</button> }
+            </span>
             <span>{{ image.active ? 'Visible' : 'Hidden' }}</span>
             <button type="button" class="secondary" (click)="setImageVisibility(image.id, !image.active)" [disabled]="saving()">
               {{ image.active ? 'Hide' : 'Show' }}
@@ -427,6 +432,8 @@
         <label for="image-alt">Image description</label>
         <input id="image-alt" [(ngModel)]="imageAlt" maxlength="500">
         <button type="button" (click)="upload()" [disabled]="!imageFile || !imageAlt.trim() || saving()">Upload image</button>
+        <app-product-pricing-panel class="editor-panel" [productId]="product.id" [prices]="draft.prices" [version]="draft.version" />
+        <app-product-stock-panel class="editor-panel" [productId]="product.id" />
       }
     </section>
   </div>

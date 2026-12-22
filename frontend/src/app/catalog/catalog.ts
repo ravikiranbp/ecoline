@@ -17,13 +17,16 @@ import { CatalogApi, Category, CategoryInput, Channel, Facets, NO_FILTERS, Produ
 import { DeviceService } from '../core/device';
 import { ProductFiltersPanel } from './product-filters';
 import { SelectOption, UiSelect } from '../shared/ui-select';
-import { productLink, specRows } from './product-format';
+import { PriceInfo, priceInfo, productLink, specRows } from './product-format';
+import { PriceTag } from './price-tag';
+import { ProductPricingPanel } from './product-pricing-panel';
+import { ProductStockPanel } from './product-stock-panel';
 
 interface CategoryNode extends Category { children: CategoryNode[] }
 
 @Component({
   selector: 'app-catalog',
-  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette,
+  imports: [FormsModule, NgTemplateOutlet, NgOptimizedImage, RouterLink, SpotlightBorder, CategoryIcon, CommandPalette, PriceTag, ProductPricingPanel, ProductStockPanel,
     ProductFiltersPanel, UiSelect],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog.discovery.scss', './catalog.device.scss'],
@@ -391,6 +394,10 @@ export class Catalog implements OnInit {
     }
   }
 
+  priceInfo(product: Product): PriceInfo | null {
+    return priceInfo(product, this.channel());
+  }
+
   price(product: Product): string | null {
     return product.prices.find(price => price.channel === this.channel() && price.minQuantity === 1)?.unitPrice ?? null;
   }
@@ -503,6 +510,26 @@ export class Catalog implements OnInit {
       await this.api.deleteImage(this.productId, id);
       this.imageToDelete = null;
       if (await this.refreshSelected()) this.notice.set('Image removed; permanent storage deletion is queued.');
+    } catch (error) {
+      await this.showError(error);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Moves an image within the gallery; position 0 is the main picture on cards and the product page. */
+  async moveImage(index: number, target: number): Promise<void> {
+    const product = this.selected();
+    if (!this.productId || !product || target < 0 || target >= product.images.length || target === index) return;
+    const ids = product.images.map(image => image.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(target, 0, moved);
+    this.saving.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await this.api.reorderImages(this.productId, ids);
+      if (await this.refreshSelected()) this.notice.set(target === 0 ? 'Main image updated.' : 'Image order saved.');
     } catch (error) {
       await this.showError(error);
     } finally {
